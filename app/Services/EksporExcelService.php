@@ -22,7 +22,6 @@ use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Color;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -215,30 +214,14 @@ class EksporExcelService
 
             $tarif = (float) ($d->tarif_per_ha ?? 0);
             if ($tarif <= 0 && $d->jenis_pekerjaan_id) {
-                $tarifData = TarifPekerjaan::where('jenis_pekerjaan_id', $d->jenis_pekerjaan_id)
-                    ->where('berlaku_mulai', '<=', $d->tanggal_pekerjaan)
-                    ->where(fn ($q) => $q->whereNull('berlaku_sampai')->orWhere('berlaku_sampai', '>=', $d->tanggal_pekerjaan))
-                    ->latest('berlaku_mulai')
-                    ->first();
-                $tarif = (float) ($tarifData?->nilai_tarif ?? 0);
+                $tarif = TarifPekerjaan::tarifAktifUntuk((int) $d->jenis_pekerjaan_id, (string) $d->tanggal_pekerjaan) ?? 0.0;
             }
 
             $tarifMapping = 0.0;
             if ($d->perlu_mapping) {
                 $tarifMapping = (float) ($d->tarif_mapping_per_ha ?? 0);
                 if ($tarifMapping <= 0) {
-                    $pekerjaanMapping = \App\Models\JenisPekerjaan::where('tipe', \App\Models\JenisPekerjaan::TIPE_ADDON)
-                        ->orWhere('kode_pekerjaan', 'SRV-MAPPING')
-                        ->first();
-                    if ($pekerjaanMapping) {
-                        $tarifMapping = (float) (\App\Models\TarifPekerjaan::where('jenis_pekerjaan_id', $pekerjaanMapping->id)
-                            ->where('berlaku_mulai', '<=', $d->tanggal_pekerjaan)
-                            ->where(fn ($q) => $q->whereNull('berlaku_sampai')->orWhere('berlaku_sampai', '>=', $d->tanggal_pekerjaan))
-                            ->latest('berlaku_mulai')
-                            ->value('nilai_tarif') ?? 30000);
-                    } else {
-                        $tarifMapping = 30000.0;
-                    }
+                    $tarifMapping = TarifPekerjaan::tarifMappingAktif((string) $d->tanggal_pekerjaan);
                 }
             }
 

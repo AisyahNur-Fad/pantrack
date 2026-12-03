@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Master;
 
 use App\Models\JenisPekerjaan;
-use App\Models\Spk;
 use App\Models\TarifPekerjaan;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;

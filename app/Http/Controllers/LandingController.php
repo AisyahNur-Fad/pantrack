@@ -7,7 +7,6 @@ use App\Models\Distrik;
 use App\Models\Drone;
 use App\Models\LaporanRealisasi;
 use App\Models\Tim;
-use Illuminate\View\View;
 
 /**
  * Controller untuk Landing Page publik PANTRACK sebelum masuk ke form akun.

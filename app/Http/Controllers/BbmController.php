@@ -146,31 +146,7 @@ class BbmController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $pengguna = Auth::user();
-        $idTimBoleh = $pengguna->idTimYangDiakses();
-        $jenisBoleh = array_keys($this->daftarJenisTransaksiUntukPengguna($pengguna));
-
-        $data = $request->validate([
-            'nomor_transaksi' => ['nullable', 'string', 'max:60', 'unique:transaksi_bbm,nomor_transaksi'],
-            'tim_id' => [
-                'required',
-                'exists:tim,id',
-                function ($attribute, $value, $fail) use ($idTimBoleh) {
-                    if ($idTimBoleh !== null && ! in_array((int) $value, $idTimBoleh, true)) {
-                        $fail('Anda tidak memiliki izin mencatat BBM untuk tim ini.');
-                    }
-                },
-            ],
-            'jenis_bbm_id' => ['required', 'exists:jenis_bbm,id'],
-            'jenis_transaksi' => ['required', 'in:' . implode(',', $jenisBoleh)],
-            'tanggal_transaksi' => ['required', 'date'],
-            'jumlah_liter' => ['required', 'numeric', 'min:0.01'],
-            'harga_per_liter' => ['nullable', 'numeric', 'min:0'],
-            'total_biaya' => ['nullable', 'numeric', 'min:0'],
-            'nomor_struk_nota' => ['nullable', 'string', 'max:100'],
-            'keperluan' => ['nullable', 'string', 'max:100'],
-            'keterangan' => ['nullable', 'string', 'max:500'],
-            'lampiran.*' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
-        ]);
+        $data = $this->validasiInputBbm($request, $pengguna);
 
         if (empty(trim((string) ($data['nomor_transaksi'] ?? '')))) {
             $data['nomor_transaksi'] = 'BBM/' . now()->format('Y/m/') . strtoupper(substr(uniqid(), -5));
@@ -185,6 +161,7 @@ class BbmController extends Controller
 
             if ((float) $data['jumlah_liter'] > $saldoTersedia) {
                 $sedangVerifikasi = max(0.0, round($saldoResmi - $saldoTersedia, 2));
+
                 return back()->withInput()->withErrors([
                     'jumlah_liter' => "Jumlah pemakaian ({$data['jumlah_liter']} L) melebihi sisa saldo tersedia ({$saldoTersedia} L). Sisa saldo resmi: {$saldoResmi} L, sedang menunggu verifikasi: {$sedangVerifikasi} L.",
                 ]);
@@ -325,30 +302,7 @@ class BbmController extends Controller
             abort(403, 'Hanya penginput transaksi atau Admin yang berhak mengubah data ini.');
         }
 
-        $idTimBoleh = $pengguna->idTimYangDiakses();
-        $jenisBoleh = array_keys($this->daftarJenisTransaksiUntukPengguna($pengguna));
-
-        $data = $request->validate([
-            'tim_id' => [
-                'required', 'exists:tim,id',
-                function ($attribute, $value, $fail) use ($idTimBoleh) {
-                    if ($idTimBoleh !== null && ! in_array((int) $value, $idTimBoleh, true)) {
-                        $fail('Anda tidak memiliki hak akses untuk tim ini.');
-                    }
-                },
-            ],
-            'jenis_bbm_id' => ['required', 'exists:jenis_bbm,id'],
-            'jenis_transaksi' => ['required', 'in:' . implode(',', $jenisBoleh)],
-            'tanggal_transaksi' => ['required', 'date'],
-            'jumlah_liter' => ['required', 'numeric', 'min:0.01'],
-            'harga_per_liter' => ['nullable', 'numeric', 'min:0'],
-            'total_biaya' => ['nullable', 'numeric', 'min:0'],
-            'nomor_struk_nota' => ['nullable', 'string', 'max:100'],
-            'keperluan' => ['nullable', 'string', 'max:100'],
-            'keterangan' => ['nullable', 'string', 'max:255'],
-            'lampiran.*' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
-        ]);
-
+        $data = $this->validasiInputBbm($request, $pengguna, $bbm);
         $data = $this->siapkanDataMutasi($data);
 
         if ($data['jenis_transaksi'] === TransaksiBbm::PENGGUNAAN) {
@@ -358,7 +312,7 @@ class BbmController extends Controller
             }
             if ((float) $data['jumlah_liter'] > $saldoTersedia) {
                 return back()->withErrors([
-                    'jumlah_liter' => "Saldo fisik BBM tidak mencukupi. Sisa saldo tersedia: " . number_format($saldoTersedia, 2, ',', '.') . " Liter.",
+                    'jumlah_liter' => 'Saldo fisik BBM tidak mencukupi. Sisa saldo tersedia: ' . number_format($saldoTersedia, 2, ',', '.') . ' Liter.',
                 ])->withInput();
             }
         }
@@ -587,6 +541,40 @@ class BbmController extends Controller
                 'diunggah_oleh' => Auth::id(),
             ]);
         }
+    }
+
+    /** Validasi payload transaksi BBM bersama untuk store dan update. */
+    private function validasiInputBbm(Request $request, Pengguna $pengguna, ?TransaksiBbm $bbm = null): array
+    {
+        $idTimBoleh = $pengguna->idTimYangDiakses();
+        $jenisBoleh = array_keys($this->daftarJenisTransaksiUntukPengguna($pengguna));
+        $aturan = [
+            'tim_id' => [
+                'required',
+                'exists:tim,id',
+                function ($attribute, $value, $fail) use ($idTimBoleh, $bbm) {
+                    if ($idTimBoleh !== null && ! in_array((int) $value, $idTimBoleh, true)) {
+                        $fail($bbm ? 'Anda tidak memiliki hak akses untuk tim ini.' : 'Anda tidak memiliki izin mencatat BBM untuk tim ini.');
+                    }
+                },
+            ],
+            'jenis_bbm_id' => ['required', 'exists:jenis_bbm,id'],
+            'jenis_transaksi' => ['required', 'in:' . implode(',', $jenisBoleh)],
+            'tanggal_transaksi' => ['required', 'date'],
+            'jumlah_liter' => ['required', 'numeric', 'min:0.01'],
+            'harga_per_liter' => ['nullable', 'numeric', 'min:0'],
+            'total_biaya' => ['nullable', 'numeric', 'min:0'],
+            'nomor_struk_nota' => ['nullable', 'string', 'max:100'],
+            'keperluan' => ['nullable', 'string', 'max:100'],
+            'keterangan' => ['nullable', 'string', 'max:' . ($bbm ? 255 : 500)],
+            'lampiran.*' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
+        ];
+
+        if ($bbm === null) {
+            $aturan['nomor_transaksi'] = ['nullable', 'string', 'max:60', 'unique:transaksi_bbm,nomor_transaksi'];
+        }
+
+        return $request->validate($aturan);
     }
 
     private function pastikanAksesTim(int $timId): void

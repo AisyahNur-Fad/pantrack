@@ -101,4 +101,17 @@ class Drone extends Model
         }
         return min(100.0, round(($this->total_luas_terbang_ha / (float) $this->ambang_batas_servis_ha) * 100, 1));
     }
+
+    /** Kembalikan alasan penolakan jika unit sedang perawatan atau tidak beroperasi, null bila siap terbang. */
+    public function pesanTidakSiapOperasi(): ?string
+    {
+        if (! in_array($this->status_operasional, [self::STATUS_PERAWATAN, self::STATUS_TIDAK_BEROPERASI], true)) {
+            return null;
+        }
+
+        $statusStr = $this->status_operasional === self::STATUS_PERAWATAN ? 'Perawatan' : 'Tidak Beroperasi';
+        $catatan = $this->catatan_perawatan ? " ({$this->catatan_perawatan})" : '';
+
+        return "Unit Drone {$this->nomor_drone} milik tim ini sedang dalam status {$statusStr}{$catatan} dan tidak dapat digunakan untuk penerbangan lapangan.";
+    }
 }

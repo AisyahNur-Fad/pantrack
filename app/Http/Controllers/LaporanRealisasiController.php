@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\DetailRealisasi;
-use App\Models\DetailSpk;
 use App\Models\Distrik;
 use App\Models\Drone;
 use App\Models\JenisBbm;
@@ -13,6 +12,7 @@ use App\Models\LaporanRealisasi;
 use App\Models\Pengguna;
 use App\Models\Petak;
 use App\Models\Spk;
+use App\Models\TarifPekerjaan;
 use App\Models\Tim;
 use App\Models\TransaksiBbm;
 use App\Services\RiwayatAktivitasService;
@@ -83,133 +83,37 @@ class LaporanRealisasiController extends Controller
     {
         $pengguna = $this->pastikanPekerjaLapangan();
         $idTimBoleh = $pengguna->idTimYangDiakses();
+        $dataForm = $this->siapkanDataFormulir($idTimBoleh);
 
-        $daftarTim = Tim::when($idTimBoleh !== null, fn ($q) => $q->whereIn('id', $idTimBoleh))
-            ->where('status_tim', 'aktif')
-            ->with(['distrik', 'anggota', 'drone'])
-            ->orderBy('nama_tim')
-            ->get();
-
-        if ($daftarTim->isEmpty()) {
+        if ($dataForm['daftarTim']->isEmpty()) {
             abort(403, 'Anda belum terdaftar dalam tim lapangan aktif manapun.');
         }
 
-        $daftarDistrik = Distrik::where('aktif', true)->orderBy('nama_distrik')->get();
-        // Hanya pekerjaan pokok / aplikasi drone (tipe = utama) yang muncul di dropdown, karena mapping adalah add-on di kolom kanan
-        $daftarPekerjaan = JenisPekerjaan::utama()->where('aktif', true)->orderBy('nama_pekerjaan')->get();
-        $daftarPetak = Petak::where('status_petak', 'aktif')->with('distrik')->orderBy('kode_petak')->get();
-        $daftarJenisBbm = JenisBbm::where('aktif', true)->orderBy('nama_bbm')->get();
-
-        // SPK yang sudah disetujui/diterbitkan oleh Kepala Lapangan dan belum selesai
-        $daftarSpk = Spk::where('status_spk', Spk::DISETUJUI)
-            ->when($idTimBoleh !== null, function ($q) use ($idTimBoleh) {
-                $q->where(fn ($sub) => $sub->whereNull('tim_id')->orWhereIn('tim_id', $idTimBoleh));
-            })
-            ->with(['distrik', 'tim', 'jenisPekerjaan', 'detail.petak'])
-            ->latest('id')
-            ->get();
-
-        $statusPekerjaan = DetailRealisasi::statusPekerjaan();
-
-        return view('realisasi.create', compact(
-            'daftarTim', 'daftarDistrik', 'daftarPekerjaan', 'daftarPetak', 'daftarSpk', 'daftarJenisBbm', 'statusPekerjaan'
-        ));
+        return view('realisasi.create', $dataForm);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $pengguna = $this->pastikanPekerjaLapangan();
         $idTimBoleh = $pengguna->idTimYangDiakses();
-
-        $data = $request->validate([
-            'nomor_laporan' => ['nullable', 'string', 'max:60'],
-            'tim_id' => [
-                'required',
-                'exists:tim,id',
-                function ($attribute, $value, $fail) use ($idTimBoleh) {
-                    if ($idTimBoleh !== null && ! in_array((int) $value, $idTimBoleh, true)) {
-                        $fail('Anda tidak memiliki hak akses untuk menginput atas nama tim ini.');
-                        return;
-                    }
-
-                    $timDipilih = Tim::with('drone')->find($value);
-                    if ($timDipilih && $timDipilih->drone && in_array($timDipilih->drone->status_operasional, [Drone::STATUS_PERAWATAN, Drone::STATUS_TIDAK_BEROPERASI], true)) {
-                        $statusStr = $timDipilih->drone->status_operasional === Drone::STATUS_PERAWATAN ? 'Perawatan' : 'Tidak Beroperasi';
-                        $catatan = $timDipilih->drone->catatan_perawatan ? " ({$timDipilih->drone->catatan_perawatan})" : '';
-                        $fail("Unit Drone {$timDipilih->drone->nomor_drone} milik tim ini sedang dalam status {$statusStr}{$catatan} dan tidak dapat digunakan untuk penerbangan lapangan.");
-                    }
-                },
-            ],
-            'nama_tim_manual' => ['nullable', 'string', 'max:150'],
-            'nama_pilot' => ['required', 'string', 'max:150'],
-            'nama_copilot' => ['nullable', 'string', 'max:150'],
-            'nama_helper' => ['nullable'],
-            'nama_helper.*' => ['nullable', 'string', 'max:150'],
-            'spk_id' => ['required', 'exists:spk,id'],
-            'periode_bulan' => ['required', 'integer', 'between:1,12'],
-            'periode_tahun' => ['required', 'integer', 'min:2020', 'max:2035'],
-            'distrik_id' => ['required', 'exists:distrik,id'],
-            'ajukan' => ['nullable', 'boolean'],
-            'lampiran.*' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
-            'petak' => ['required', 'array', 'min:1'],
-            'petak.*.tanggal_pekerjaan' => ['nullable', 'date'],
-            'petak.*.petak_id' => ['nullable', 'exists:petak,id'],
-            'petak.*.kode_petak_manual' => ['nullable', 'string', 'max:80'],
-            'petak.*.jenis_pekerjaan_id' => ['required', 'exists:jenis_pekerjaan,id'],
-            'petak.*.luas_spk_ha' => ['nullable', 'numeric', 'min:0'],
-            'petak.*.luas_realisasi_ha' => ['required', 'numeric', 'min:0'],
-            'petak.*.perlu_mapping' => ['nullable', 'boolean'],
-            'petak.*.status_pekerjaan' => ['nullable', 'string'],
-            'petak.*.keterangan_kendala' => ['nullable', 'string', 'max:500'],
-            'ada_kendala' => ['nullable', 'in:0,1'],
-            'catatan_kendala' => ['nullable', 'string', 'max:1000', 'required_if:ada_kendala,1'],
-            'ada_bbm' => ['nullable', 'in:0,1'],
-            'keterangan_tanpa_bbm' => ['nullable', 'string', 'max:500', 'required_if:ada_bbm,0'],
-            'catat_bbm' => ['nullable', 'boolean'],
-            'bbm_items' => ['nullable', 'array'],
-            'bbm_items.*.jenis_bbm_id' => ['nullable', 'exists:jenis_bbm,id'],
-            'bbm_items.*.keperluan' => ['nullable', 'string', 'max:100'],
-            'bbm_items.*.jumlah_liter' => ['nullable', 'numeric', 'min:0.01'],
-            'bbm_items.*.keterangan' => ['nullable', 'string', 'max:255'],
-            'bbm_jenis_bbm_id' => ['nullable', 'exists:jenis_bbm,id'],
-            'bbm_jumlah_liter' => ['nullable', 'numeric', 'min:0.01'],
-            'bbm_keterangan' => ['nullable', 'string', 'max:255'],
-        ], [
-            'spk_id.required' => 'Wajib memilih SPK yang diterbitkan oleh Kepala Lapangan.',
-            'spk_id.exists' => 'SPK yang dipilih tidak ditemukan dalam sistem.',
-            'nama_pilot.required' => 'Nama Pilot wajib diisi untuk pelaporan tim di lapangan.',
-            'petak.required' => 'Minimal satu baris pekerjaan petak harus diisi.',
-            'petak.*.jenis_pekerjaan_id.required' => 'Pilih jenis pekerjaan.',
-            'petak.*.luas_realisasi_ha.required' => 'Isi luas realisasi (Ha).',
-            'bbm_jenis_bbm_id.required_if' => 'Pilih jenis BBM jika mencatat konsumsi bahan bakar.',
-            'bbm_jumlah_liter.required_if' => 'Isi jumlah liter BBM yang digunakan.',
-        ]);
-
-        $spk = Spk::with(['distrik', 'detail'])->findOrFail($data['spk_id']);
-        if ($spk->status_spk !== Spk::DISETUJUI) {
-            return back()->withErrors(['spk_id' => 'SPK yang dipilih belum disetujui atau sudah selesai/tidak aktif.'])->withInput();
-        }
-        if (($spk->jenis_spk ?? Spk::JENIS_RESMI) !== Spk::JENIS_RESMI) {
-            return back()->withErrors(['spk_id' => 'SPK wajib berstatus SPK Resmi sebelum pekerjaan dilaksanakan (tidak diperbolehkan memakai SPK Sementara).'])->withInput();
-        }
+        $data = $this->validasiInputRealisasi($request, null, $idTimBoleh);
 
         // Tanggal wajib harian yang dikunci dari sisi server (tidak dapat dimanipulasi klien)
         $tanggalHariIni = now()->toDateString();
 
-        if ($spk->tanggal_spk && $spk->tanggal_spk->toDateString() > $tanggalHariIni) {
-            return back()->withErrors([
-                'spk_id' => "SPK wajib diterbitkan sebelum atau pada tanggal pekerjaan ({$tanggalHariIni}). Tanggal SPK terpilih adalah {$spk->tanggal_spk->format('d/m/Y')}.",
-            ])->withInput();
+        $spk = Spk::with(['distrik', 'detail'])->findOrFail($data['spk_id']);
+        if ($spk->status_spk !== Spk::DISETUJUI) {
+            return back()->withErrors(['spk_id' => 'SPK yang dipilih belum disetujui atau sudah selesai/tidak aktif.'])->withInput();
         }
 
         // Pengecekan input harian unik per SPK dan tanggal hari ini
         $sudahAdaLaporanHariIni = LaporanRealisasi::where('spk_id', $spk->id)
             ->where(function ($q) use ($tanggalHariIni) {
                 $q->whereDate('tanggal_input', $tanggalHariIni)
-                  ->orWhere(function ($sub) use ($tanggalHariIni) {
-                      $sub->whereNull('tanggal_input')
-                          ->whereHas('detail', fn ($dq) => $dq->whereDate('tanggal_pekerjaan', $tanggalHariIni));
-                  });
+                    ->orWhere(function ($sub) use ($tanggalHariIni) {
+                        $sub->whereNull('tanggal_input')
+                            ->whereHas('detail', fn ($dq) => $dq->whereDate('tanggal_pekerjaan', $tanggalHariIni));
+                    });
             })
             ->where('status_laporan', '!=', LaporanRealisasi::DITOLAK)
             ->exists();
@@ -220,69 +124,24 @@ class LaporanRealisasiController extends Controller
             ])->withInput();
         }
 
-        // Pastikan distrik laporan sinkron dengan distrik SPK
-        if ((int) $data['distrik_id'] !== (int) $spk->distrik_id) {
-            return back()->withErrors(['distrik_id' => 'Distrik laporan harus sesuai dengan distrik SPK terpilih (' . ($spk->distrik?->nama_distrik ?? '') . ').'])->withInput();
+        $hasil = $this->validasiBarisDanKondisi($request, $data, $spk, $tanggalHariIni);
+        if ($hasil instanceof RedirectResponse) {
+            return $hasil;
         }
-
-        // Pastikan setiap petak yang dipilih terdaftar pada target detail_spk dari SPK terpilih (1 SPK = 1 Petak)
-        $spk->loadMissing('detail');
-        $targetDetailSpk = $spk->detail->first();
-        $targetPetakId = $targetDetailSpk?->petak_id;
-        $targetPetakIds = $spk->detail->pluck('petak_id')->filter()->all();
-
-        foreach ($data['petak'] as $idx => &$row) {
-            if (empty($row['petak_id']) && $targetPetakId) {
-                $row['petak_id'] = $targetPetakId;
-            } elseif (! empty($row['petak_id']) && ! empty($targetPetakIds)) {
-                if (! in_array((int) $row['petak_id'], $targetPetakIds, true)) {
-                    return back()->withErrors(["petak.{$idx}.petak_id" => "Petak pada baris ke-" . ($idx + 1) . " bukan bagian dari target SPK terpilih ({$spk->nomor_spk})."])->withInput();
-                }
-            }
-
-            if (empty($row['jenis_pekerjaan_id']) && $spk->jenis_pekerjaan_id) {
-                $row['jenis_pekerjaan_id'] = $spk->jenis_pekerjaan_id;
-            }
-        }
-        unset($row);
-
-        // Evaluasi kondisi kendala & konsumsi BBM
-        $adaKendala = $request->has('ada_kendala')
-            ? $request->boolean('ada_kendala')
-            : (! empty($data['catatan_kendala']) || collect($data['petak'])->contains(fn ($p) => ($p['status_pekerjaan'] ?? '') === 'terkendala'));
-
-        $adaBbm = $request->has('ada_bbm')
-            ? $request->boolean('ada_bbm')
-            : ($request->boolean('catat_bbm') || ! empty($data['bbm_items']) || ! empty($data['bbm_jumlah_liter']));
-
-        if ($adaBbm) {
-            $rawBbm = $request->input('bbm_items', []);
-            $adaItemValid = collect($rawBbm)->contains(fn ($it) => (float)($it['jumlah_liter'] ?? 0) > 0 && ! empty($it['jenis_bbm_id']));
-            if (! $adaItemValid && empty($data['bbm_jumlah_liter'])) {
-                return back()->withErrors(['bbm_items' => 'Karena memilih "Ada Penggunaan BBM", wajib mengisi minimal satu rincian BBM dengan jumlah liter lebih dari 0.'])->withInput();
-            }
-        }
-
-        // Jika operasional lancar (tanpa kendala), luas realisasi tidak boleh 0.00 Ha
-        $totalLuasInput = collect($data['petak'])->sum(fn ($p) => (float) ($p['luas_realisasi_ha'] ?? 0));
-        if (! $adaKendala && $totalLuasInput <= 0) {
-            return back()->withErrors(['petak.0.luas_realisasi_ha' => 'Luas realisasi tidak boleh 0.00 Ha jika operasional berjalan lancar tanpa kendala. Jika pekerjaan batal terbang atau terhenti, silakan pilih "Terdapat Kendala Lapangan".'])->withInput();
-        }
+        ['data' => $data, 'adaKendala' => $adaKendala, 'adaBbm' => $adaBbm] = $hasil;
 
         $statusLaporan = $request->boolean('ajukan')
             ? LaporanRealisasi::MENUNGGU_PEMERIKSAAN
             : LaporanRealisasi::DRAF;
 
         DB::transaction(function () use ($data, $spk, $statusLaporan, $tanggalHariIni, $adaKendala, $adaBbm, $request, &$laporan) {
-            $namaHelper = $this->normalisasiNamaHelper($request->input('nama_helper'));
-
             $laporan = LaporanRealisasi::create([
                 'nomor_laporan' => $data['nomor_laporan'] ?? null,
                 'tim_id' => $data['tim_id'],
                 'nama_tim_manual' => $data['nama_tim_manual'] ?? null,
                 'nama_pilot' => $data['nama_pilot'],
                 'nama_copilot' => $data['nama_copilot'] ?? null,
-                'nama_helper' => $namaHelper,
+                'nama_helper' => $this->normalisasiNamaHelper($request->input('nama_helper')),
                 'spk_id' => $spk->id,
                 'tanggal_input' => $tanggalHariIni,
                 'periode_bulan' => $data['periode_bulan'],
@@ -296,106 +155,9 @@ class LaporanRealisasiController extends Controller
                 'keterangan_tanpa_bbm' => ! $adaBbm ? ($data['keterangan_tanpa_bbm'] ?? null) : null,
             ]);
 
-            $spk->loadMissing('detail');
-            $detailSpkByPetakId = $spk->detail->keyBy('petak_id');
-
-            foreach ($data['petak'] as $row) {
-                $tarifAktif = $this->cariTarifAktif((int) $row['jenis_pekerjaan_id'], $tanggalHariIni);
-
-                $petakId = ! empty($row['petak_id']) ? (int) $row['petak_id'] : null;
-                $spkItem = $petakId ? ($detailSpkByPetakId[$petakId] ?? null) : null;
-                $perluMapping = isset($row['perlu_mapping'])
-                    ? filter_var($row['perlu_mapping'], FILTER_VALIDATE_BOOLEAN)
-                    : ($spkItem?->perlu_mapping ?? false);
-
-                $tarifMapping = null;
-                if ($perluMapping) {
-                    $tarifMapping = $spkItem?->tarif_mapping_per_ha ?? $this->cariTarifMappingAktif($tanggalHariIni);
-                }
-
-                $ketKendala = ! empty($row['keterangan_kendala'])
-                    ? $row['keterangan_kendala']
-                    : ($adaKendala ? ($data['catatan_kendala'] ?? null) : null);
-
-                $statusPekerjaan = ! empty($row['status_pekerjaan'])
-                    ? $row['status_pekerjaan']
-                    : ($adaKendala ? 'terkendala' : 'selesai');
-
-                if ($adaKendala && ($statusPekerjaan === 'selesai' || (float)($row['luas_realisasi_ha'] ?? 0) == 0)) {
-                    $statusPekerjaan = 'terkendala';
-                }
-
-                DetailRealisasi::create([
-                    'laporan_realisasi_id' => $laporan->id,
-                    'tanggal_pekerjaan' => $tanggalHariIni,
-                    'petak_id' => $petakId,
-                    'kode_petak_manual' => empty($petakId) ? ($row['kode_petak_manual'] ?? null) : null,
-                    'jenis_pekerjaan_id' => $row['jenis_pekerjaan_id'],
-                    'luas_realisasi_ha' => $row['luas_realisasi_ha'],
-                    'perlu_mapping' => $perluMapping,
-                    'status_pekerjaan' => $statusPekerjaan,
-                    'keterangan_kendala' => $ketKendala,
-                    'tarif_per_ha' => $tarifAktif,
-                    'tarif_mapping_per_ha' => $tarifMapping,
-                ]);
-            }
-
-            if ($request->hasFile('lampiran')) {
-                foreach ($request->file('lampiran') as $file) {
-                    $namaAsli = $file->getClientOriginalName();
-                    $path = $file->store('lampiran/realisasi', 'public');
-
-                    LampiranRealisasi::create([
-                        'laporan_realisasi_id' => $laporan->id,
-                        'nama_berkas_asli' => $namaAsli,
-                        'lokasi_berkas' => $path,
-                        'jenis_lampiran' => 'Foto / Bukti Pekerjaan',
-                        'diunggah_oleh' => Auth::id(),
-                    ]);
-                }
-            }
-
-            // Integrasi Multi-Input Repeater Konsumsi BBM (Wajib jika ada_bbm == true)
-            if ($adaBbm) {
-                $rawBbmItems = $request->input('bbm_items', []);
-
-                if (empty($rawBbmItems) && ! empty($data['bbm_jumlah_liter']) && ! empty($data['bbm_jenis_bbm_id'])) {
-                    $rawBbmItems = [[
-                        'jenis_bbm_id' => $data['bbm_jenis_bbm_id'],
-                        'keperluan' => 'operasional_drone',
-                        'jumlah_liter' => $data['bbm_jumlah_liter'],
-                        'keterangan' => $data['bbm_keterangan'] ?? null,
-                    ]];
-                }
-
-                foreach ($rawBbmItems as $item) {
-                    $liter = (float) ($item['jumlah_liter'] ?? 0);
-                    $jenisBbmId = (int) ($item['jenis_bbm_id'] ?? 0);
-                    if ($liter <= 0 || ! $jenisBbmId) {
-                        continue;
-                    }
-
-                    $masterBbm = JenisBbm::find($jenisBbmId);
-                    $hargaSatuan = $masterBbm?->harga_per_liter ?? 0;
-                    $totalBiaya = round($liter * $hargaSatuan, 2);
-
-                    TransaksiBbm::create([
-                        'nomor_transaksi' => 'BBM/' . now()->format('Y/m/') . str_pad((string) rand(1, 99999), 5, '0', STR_PAD_LEFT),
-                        'tim_id' => $data['tim_id'],
-                        'jenis_bbm_id' => $jenisBbmId,
-                        'jenis_transaksi' => TransaksiBbm::PENGGUNAAN,
-                        'tanggal_transaksi' => $data['petak'][0]['tanggal_pekerjaan'] ?? now()->toDateString(),
-                        'jumlah_liter' => $liter,
-                        'harga_per_liter' => $hargaSatuan > 0 ? $hargaSatuan : null,
-                        'total_biaya' => $totalBiaya > 0 ? $totalBiaya : null,
-                        'keperluan' => ! empty($item['keperluan']) ? $item['keperluan'] : 'operasional_drone',
-                        'keterangan' => ! empty($item['keterangan']) ? $item['keterangan'] : "Konsumsi BBM operasional untuk {$laporan->nomor_laporan}",
-                        'status_verifikasi' => TransaksiBbm::MENUNGGU_PEMERIKSAAN,
-                        'laporan_realisasi_id' => $laporan->id,
-                        'diinput_oleh' => Auth::id(),
-                    ]);
-                }
-            }
+            $this->simpanDetailRealisasi($laporan, $spk, $data, $adaKendala, $tanggalHariIni);
+            $this->simpanLampiranBerkas($request, $laporan);
+            $this->simpanBbmRepeater($request, $laporan, $data, $adaBbm);
         });
 
         $this->aktivitas->catat(
@@ -504,36 +266,17 @@ class LaporanRealisasiController extends Controller
             abort(403, 'Pekerja lapangan hanya diperbolehkan mengedit laporan yang berstatus perlu perbaikan (revisi dari Kepala Lapangan).');
         }
 
-        $idTimBoleh = $pengguna->idTimYangDiakses();
-
-        $daftarTim = Tim::when($idTimBoleh !== null, fn ($q) => $q->whereIn('id', $idTimBoleh))
-            ->where('status_tim', 'aktif')
-            ->with(['distrik', 'anggota', 'drone'])
-            ->orderBy('nama_tim')
-            ->get();
-
-        $daftarDistrik = Distrik::where('aktif', true)->orderBy('nama_distrik')->get();
-        // Hanya pekerjaan pokok / aplikasi drone (tipe = utama) yang muncul di dropdown, karena mapping adalah add-on di kolom kanan
-        $daftarPekerjaan = JenisPekerjaan::utama()->where('aktif', true)->orderBy('nama_pekerjaan')->get();
-        $daftarPetak = Petak::where('status_petak', 'aktif')->with('distrik')->orderBy('kode_petak')->get();
-        $daftarJenisBbm = JenisBbm::where('aktif', true)->orderBy('nama_bbm')->get();
-        $daftarSpk = Spk::where('status_spk', Spk::DISETUJUI)
-            ->orWhere('id', $realisasi->spk_id)
-            ->with(['distrik', 'jenisPekerjaan', 'detail.petak'])
-            ->latest('id')
-            ->get();
-        $statusPekerjaan = DetailRealisasi::statusPekerjaan();
-
         $realisasi->load(['detail', 'lampiran', 'spk', 'transaksiBbm.jenisBbm']);
 
-        return view('realisasi.edit', compact(
-            'realisasi', 'daftarTim', 'daftarDistrik', 'daftarPekerjaan', 'daftarPetak', 'daftarSpk', 'daftarJenisBbm', 'statusPekerjaan'
+        return view('realisasi.edit', array_merge(
+            $this->siapkanDataFormulir($pengguna->idTimYangDiakses(), $realisasi->spk_id),
+            ['realisasi' => $realisasi]
         ));
     }
 
     public function update(Request $request, LaporanRealisasi $realisasi): RedirectResponse
     {
-        $pengguna = $this->pastikanPekerjaLapangan();
+        $this->pastikanPekerjaLapangan();
         $this->pastikanAksesTim($realisasi->tim_id);
 
         if (! in_array($realisasi->status_laporan, [LaporanRealisasi::DRAF, LaporanRealisasi::PERLU_PERBAIKAN], true)) {
@@ -545,141 +288,32 @@ class LaporanRealisasiController extends Controller
             abort(403, 'Pekerja lapangan hanya diperbolehkan memperbarui laporan yang berstatus perlu perbaikan (revisi dari Kepala Lapangan).');
         }
 
-        $data = $request->validate([
-            'nomor_laporan' => ['nullable', 'string', 'max:60'],
-            'tim_id' => [
-                'required',
-                'exists:tim,id',
-                function ($attribute, $value, $fail) use ($realisasi) {
-                    $timDipilih = Tim::with('drone')->find($value);
-                    if ($timDipilih && (int) $value !== (int) $realisasi->tim_id && $timDipilih->drone && in_array($timDipilih->drone->status_operasional, [Drone::STATUS_PERAWATAN, Drone::STATUS_TIDAK_BEROPERASI], true)) {
-                        $statusStr = $timDipilih->drone->status_operasional === Drone::STATUS_PERAWATAN ? 'Perawatan' : 'Tidak Beroperasi';
-                        $catatan = $timDipilih->drone->catatan_perawatan ? " ({$timDipilih->drone->catatan_perawatan})" : '';
-                        $fail("Unit Drone {$timDipilih->drone->nomor_drone} milik tim ini sedang dalam status {$statusStr}{$catatan} dan tidak dapat digunakan untuk penerbangan lapangan.");
-                    }
-                },
-            ],
-            'nama_tim_manual' => ['nullable', 'string', 'max:150'],
-            'nama_pilot' => ['required', 'string', 'max:150'],
-            'nama_copilot' => ['nullable', 'string', 'max:150'],
-            'nama_helper' => ['nullable'],
-            'nama_helper.*' => ['nullable', 'string', 'max:150'],
-            'spk_id' => ['required', 'exists:spk,id'],
-            'periode_bulan' => ['required', 'integer', 'between:1,12'],
-            'periode_tahun' => ['required', 'integer', 'min:2020', 'max:2035'],
-            'distrik_id' => ['required', 'exists:distrik,id'],
-            'ajukan' => ['nullable', 'boolean'],
-            'lampiran.*' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
-            'petak' => ['required', 'array', 'min:1'],
-            'petak.*.tanggal_pekerjaan' => ['required', 'date'],
-            'petak.*.petak_id' => ['nullable', 'exists:petak,id'],
-            'petak.*.kode_petak_manual' => ['nullable', 'string', 'max:80'],
-            'petak.*.jenis_pekerjaan_id' => ['required', 'exists:jenis_pekerjaan,id'],
-            'petak.*.luas_spk_ha' => ['nullable', 'numeric', 'min:0'],
-            'petak.*.luas_realisasi_ha' => ['required', 'numeric', 'min:0'],
-            'petak.*.perlu_mapping' => ['nullable', 'boolean'],
-            'petak.*.status_pekerjaan' => ['nullable', 'string'],
-            'petak.*.keterangan_kendala' => ['nullable', 'string', 'max:500'],
-            'ada_kendala' => ['nullable', 'in:0,1'],
-            'catatan_kendala' => ['nullable', 'string', 'max:1000', 'required_if:ada_kendala,1'],
-            'ada_bbm' => ['nullable', 'in:0,1'],
-            'keterangan_tanpa_bbm' => ['nullable', 'string', 'max:500', 'required_if:ada_bbm,0'],
-            'catat_bbm' => ['nullable', 'boolean'],
-            'bbm_items' => ['nullable', 'array'],
-            'bbm_items.*.jenis_bbm_id' => ['nullable', 'exists:jenis_bbm,id'],
-            'bbm_items.*.keperluan' => ['nullable', 'string', 'max:100'],
-            'bbm_items.*.jumlah_liter' => ['nullable', 'numeric', 'min:0.01'],
-            'bbm_items.*.keterangan' => ['nullable', 'string', 'max:255'],
-            'bbm_jenis_bbm_id' => ['nullable', 'exists:jenis_bbm,id'],
-            'bbm_jumlah_liter' => ['nullable', 'numeric', 'min:0.01'],
-            'bbm_keterangan' => ['nullable', 'string', 'max:255'],
-        ], [
-            'spk_id.required' => 'Wajib memilih SPK yang diterbitkan oleh Kepala Lapangan.',
-            'spk_id.exists' => 'SPK yang dipilih tidak ditemukan dalam sistem.',
-            'nama_pilot.required' => 'Nama Pilot wajib diisi untuk pelaporan tim di lapangan.',
-            'petak.required' => 'Minimal satu baris pekerjaan petak harus diisi.',
-            'petak.*.tanggal_pekerjaan.required' => 'Tanggal pekerjaan wajib diisi.',
-            'petak.*.jenis_pekerjaan_id.required' => 'Pilih jenis pekerjaan.',
-            'petak.*.luas_realisasi_ha.required' => 'Isi luas realisasi (Ha).',
-        ]);
+        $data = $this->validasiInputRealisasi($request, $realisasi);
 
-        $spk = Spk::with('distrik')->findOrFail($data['spk_id']);
+        $spk = Spk::with(['distrik', 'detail'])->findOrFail($data['spk_id']);
         if ($spk->status_spk !== Spk::DISETUJUI && $spk->id !== $realisasi->spk_id) {
             return back()->withErrors(['spk_id' => 'SPK yang dipilih belum disetujui atau tidak aktif.'])->withInput();
         }
-        if (($spk->jenis_spk ?? Spk::JENIS_RESMI) !== Spk::JENIS_RESMI) {
-            return back()->withErrors(['spk_id' => 'SPK wajib berstatus SPK Resmi sebelum pekerjaan dilaksanakan.'])->withInput();
-        }
+
         $tanggalPatokanUpdate = $realisasi->tanggal_input?->toDateString() ?? now()->toDateString();
-        if ($spk->tanggal_spk && $spk->tanggal_spk->toDateString() > $tanggalPatokanUpdate) {
-            return back()->withErrors([
-                'spk_id' => "SPK wajib diterbitkan sebelum atau pada tanggal pekerjaan ({$tanggalPatokanUpdate}).",
-            ])->withInput();
+        $hasil = $this->validasiBarisDanKondisi($request, $data, $spk, $tanggalPatokanUpdate);
+        if ($hasil instanceof RedirectResponse) {
+            return $hasil;
         }
-
-        // Pastikan distrik laporan sinkron dengan distrik SPK
-        if ((int) $data['distrik_id'] !== (int) $spk->distrik_id) {
-            return back()->withErrors(['distrik_id' => 'Distrik laporan harus sesuai dengan distrik SPK terpilih (' . ($spk->distrik?->nama_distrik ?? '') . ').'])->withInput();
-        }
-
-        // Pastikan setiap petak yang dipilih terdaftar pada target detail_spk dari SPK terpilih (1 SPK = 1 Petak)
-        $spk->load('detail');
-        $targetDetailSpkUpdate = $spk->detail->first();
-        $targetPetakIdUpdate = $targetDetailSpkUpdate?->petak_id;
-        $targetPetakIds = $spk->detail->pluck('petak_id')->filter()->all();
-
-        foreach ($data['petak'] as $idx => &$row) {
-            if (empty($row['petak_id']) && $targetPetakIdUpdate) {
-                $row['petak_id'] = $targetPetakIdUpdate;
-            } elseif (! empty($row['petak_id']) && ! empty($targetPetakIds)) {
-                if (! in_array((int) $row['petak_id'], $targetPetakIds, true)) {
-                    return back()->withErrors(["petak.{$idx}.petak_id" => "Petak pada baris ke-" . ($idx + 1) . " bukan bagian dari target SPK terpilih ({$spk->nomor_spk})."])->withInput();
-                }
-            }
-
-            if (empty($row['jenis_pekerjaan_id']) && $spk->jenis_pekerjaan_id) {
-                $row['jenis_pekerjaan_id'] = $spk->jenis_pekerjaan_id;
-            }
-        }
-        unset($row);
-
-        // Evaluasi kondisi kendala & konsumsi BBM
-        $adaKendala = $request->has('ada_kendala')
-            ? $request->boolean('ada_kendala')
-            : (! empty($data['catatan_kendala']) || collect($data['petak'])->contains(fn ($p) => ($p['status_pekerjaan'] ?? '') === 'terkendala'));
-
-        $adaBbm = $request->has('ada_bbm')
-            ? $request->boolean('ada_bbm')
-            : ($request->boolean('catat_bbm') || ! empty($data['bbm_items']) || ! empty($data['bbm_jumlah_liter']));
-
-        if ($adaBbm) {
-            $rawBbm = $request->input('bbm_items', []);
-            $adaItemValid = collect($rawBbm)->contains(fn ($it) => (float)($it['jumlah_liter'] ?? 0) > 0 && ! empty($it['jenis_bbm_id']));
-            if (! $adaItemValid && empty($data['bbm_jumlah_liter'])) {
-                return back()->withErrors(['bbm_items' => 'Karena memilih "Ada Penggunaan BBM", wajib mengisi minimal satu rincian BBM dengan jumlah liter lebih dari 0.'])->withInput();
-            }
-        }
-
-        // Jika operasional lancar (tanpa kendala), luas realisasi tidak boleh 0.00 Ha
-        $totalLuasInput = collect($data['petak'])->sum(fn ($p) => (float) ($p['luas_realisasi_ha'] ?? 0));
-        if (! $adaKendala && $totalLuasInput <= 0) {
-            return back()->withErrors(['petak.0.luas_realisasi_ha' => 'Luas realisasi tidak boleh 0.00 Ha jika operasional berjalan lancar tanpa kendala. Jika pekerjaan batal terbang atau terhenti, silakan pilih "Terdapat Kendala Lapangan".'])->withInput();
-        }
+        ['data' => $data, 'adaKendala' => $adaKendala, 'adaBbm' => $adaBbm] = $hasil;
 
         $statusLaporan = $request->boolean('ajukan')
             ? LaporanRealisasi::MENUNGGU_PEMERIKSAAN
             : $realisasi->status_laporan;
 
         DB::transaction(function () use ($data, $spk, $statusLaporan, $adaKendala, $adaBbm, $request, $realisasi) {
-            $namaHelper = $this->normalisasiNamaHelper($request->input('nama_helper'));
-
             $realisasi->update([
                 'nomor_laporan' => $data['nomor_laporan'] ?? $realisasi->getRawOriginal('nomor_laporan'),
                 'tim_id' => $data['tim_id'],
                 'nama_tim_manual' => $data['nama_tim_manual'] ?? null,
                 'nama_pilot' => $data['nama_pilot'],
                 'nama_copilot' => $data['nama_copilot'] ?? null,
-                'nama_helper' => $namaHelper,
+                'nama_helper' => $this->normalisasiNamaHelper($request->input('nama_helper')),
                 'spk_id' => $spk->id,
                 'periode_bulan' => $data['periode_bulan'],
                 'periode_tahun' => $data['periode_tahun'],
@@ -691,113 +325,10 @@ class LaporanRealisasiController extends Controller
                 'keterangan_tanpa_bbm' => ! $adaBbm ? ($data['keterangan_tanpa_bbm'] ?? null) : null,
             ]);
 
-            // Replace detail petak
             $realisasi->detail()->delete();
-            $spk->loadMissing('detail');
-            $detailSpkByPetakId = $spk->detail->keyBy('petak_id');
-
-            foreach ($data['petak'] as $row) {
-                $tarifAktif = $this->cariTarifAktif((int) $row['jenis_pekerjaan_id'], (string) $row['tanggal_pekerjaan']);
-
-                $petakId = ! empty($row['petak_id']) ? (int) $row['petak_id'] : null;
-                $spkItem = $petakId ? ($detailSpkByPetakId[$petakId] ?? null) : null;
-                $perluMapping = isset($row['perlu_mapping'])
-                    ? filter_var($row['perlu_mapping'], FILTER_VALIDATE_BOOLEAN)
-                    : ($spkItem?->perlu_mapping ?? false);
-
-                $tarifMapping = null;
-                if ($perluMapping) {
-                    $tarifMapping = $spkItem?->tarif_mapping_per_ha ?? $this->cariTarifMappingAktif((string) $row['tanggal_pekerjaan']);
-                }
-
-                $ketKendala = ! empty($row['keterangan_kendala'])
-                    ? $row['keterangan_kendala']
-                    : ($adaKendala ? ($data['catatan_kendala'] ?? null) : null);
-
-                $statusPekerjaan = ! empty($row['status_pekerjaan'])
-                    ? $row['status_pekerjaan']
-                    : ($adaKendala ? 'terkendala' : 'selesai');
-
-                if ($adaKendala && ($statusPekerjaan === 'selesai' || (float)($row['luas_realisasi_ha'] ?? 0) == 0)) {
-                    $statusPekerjaan = 'terkendala';
-                }
-
-                DetailRealisasi::create([
-                    'laporan_realisasi_id' => $realisasi->id,
-                    'tanggal_pekerjaan' => $row['tanggal_pekerjaan'],
-                    'petak_id' => $petakId,
-                    'kode_petak_manual' => empty($petakId) ? ($row['kode_petak_manual'] ?? null) : null,
-                    'jenis_pekerjaan_id' => $row['jenis_pekerjaan_id'],
-                    'luas_realisasi_ha' => $row['luas_realisasi_ha'],
-                    'perlu_mapping' => $perluMapping,
-                    'status_pekerjaan' => $statusPekerjaan,
-                    'keterangan_kendala' => $ketKendala,
-                    'tarif_per_ha' => $tarifAktif,
-                    'tarif_mapping_per_ha' => $tarifMapping,
-                ]);
-            }
-
-            if ($request->hasFile('lampiran')) {
-                foreach ($request->file('lampiran') as $file) {
-                    $namaAsli = $file->getClientOriginalName();
-                    $path = $file->store('lampiran/realisasi', 'public');
-
-                    LampiranRealisasi::create([
-                        'laporan_realisasi_id' => $realisasi->id,
-                        'nama_berkas_asli' => $namaAsli,
-                        'lokasi_berkas' => $path,
-                        'jenis_lampiran' => 'Foto / Bukti Pekerjaan',
-                        'diunggah_oleh' => Auth::id(),
-                    ]);
-                }
-            }
-
-            // Integrasi Multi-Input Repeater Konsumsi BBM (Wajib jika ada_bbm == true)
-            if ($adaBbm) {
-                $rawBbmItems = $request->input('bbm_items', []);
-
-                if (empty($rawBbmItems) && ! empty($data['bbm_jumlah_liter']) && ! empty($data['bbm_jenis_bbm_id'])) {
-                    $rawBbmItems = [[
-                        'jenis_bbm_id' => $data['bbm_jenis_bbm_id'],
-                        'keperluan' => 'operasional_drone',
-                        'jumlah_liter' => $data['bbm_jumlah_liter'],
-                        'keterangan' => $data['bbm_keterangan'] ?? null,
-                    ]];
-                }
-
-                // Hapus transaksi BBM menunggu verifikasi lama yang tertaut pada laporan ini untuk diganti dengan repeater baru
-                $realisasi->transaksiBbm()->where('status_verifikasi', '!=', TransaksiBbm::TERVERIFIKASI)->delete();
-
-                foreach ($rawBbmItems as $item) {
-                    $liter = (float) ($item['jumlah_liter'] ?? 0);
-                    $jenisBbmId = (int) ($item['jenis_bbm_id'] ?? 0);
-                    if ($liter <= 0 || ! $jenisBbmId) {
-                        continue;
-                    }
-
-                    $masterBbm = JenisBbm::find($jenisBbmId);
-                    $hargaSatuan = $masterBbm?->harga_per_liter ?? 0;
-                    $totalBiaya = round($liter * $hargaSatuan, 2);
-
-                    TransaksiBbm::create([
-                        'nomor_transaksi' => 'BBM/' . now()->format('Y/m/') . str_pad((string) rand(1, 99999), 5, '0', STR_PAD_LEFT),
-                        'tim_id' => $data['tim_id'],
-                        'jenis_bbm_id' => $jenisBbmId,
-                        'jenis_transaksi' => TransaksiBbm::PENGGUNAAN,
-                        'tanggal_transaksi' => $data['petak'][0]['tanggal_pekerjaan'] ?? now()->toDateString(),
-                        'jumlah_liter' => $liter,
-                        'harga_per_liter' => $hargaSatuan > 0 ? $hargaSatuan : null,
-                        'total_biaya' => $totalBiaya > 0 ? $totalBiaya : null,
-                        'keperluan' => ! empty($item['keperluan']) ? $item['keperluan'] : 'operasional_drone',
-                        'keterangan' => ! empty($item['keterangan']) ? $item['keterangan'] : "Konsumsi BBM operasional untuk {$realisasi->nomor_laporan}",
-                        'status_verifikasi' => TransaksiBbm::MENUNGGU_PEMERIKSAAN,
-                        'laporan_realisasi_id' => $realisasi->id,
-                        'diinput_oleh' => Auth::id(),
-                    ]);
-                }
-            } else {
-                $realisasi->transaksiBbm()->where('status_verifikasi', '!=', TransaksiBbm::TERVERIFIKASI)->delete();
-            }
+            $this->simpanDetailRealisasi($realisasi, $spk, $data, $adaKendala);
+            $this->simpanLampiranBerkas($request, $realisasi);
+            $this->simpanBbmRepeater($request, $realisasi, $data, $adaBbm, true);
         });
 
         $this->aktivitas->catat('Memperbarui Laporan Realisasi', $realisasi, "Nomor: {$realisasi->nomor_laporan}");
@@ -915,46 +446,288 @@ class LaporanRealisasiController extends Controller
         return response()->file($pathAbsolut);
     }
 
-    private function cariTarifAktif(int $jenisPekerjaanId, string $tanggalPekerjaan): float
+    /** Siapkan data master tim, distrik, pekerjaan, petak, BBM, dan SPK aktif untuk form input/edit. */
+    private function siapkanDataFormulir(?array $idTimBoleh, ?int $termasukSpkId = null): array
     {
-        $tarif = \App\Models\TarifPekerjaan::where('jenis_pekerjaan_id', $jenisPekerjaanId)
-            ->where('berlaku_mulai', '<=', $tanggalPekerjaan)
-            ->where(fn ($q) => $q->whereNull('berlaku_sampai')->orWhere('berlaku_sampai', '>=', $tanggalPekerjaan))
-            ->latest('berlaku_mulai')
-            ->value('nilai_tarif');
+        $daftarTim = Tim::when($idTimBoleh !== null, fn ($q) => $q->whereIn('id', $idTimBoleh))
+            ->where('status_tim', 'aktif')
+            ->with(['distrik', 'anggota', 'drone'])
+            ->orderBy('nama_tim')
+            ->get();
 
-        if (! $tarif) {
-            $tarif = \App\Models\TarifPekerjaan::where('jenis_pekerjaan_id', $jenisPekerjaanId)
-                ->latest('berlaku_mulai')
-                ->value('nilai_tarif');
-        }
+        $daftarDistrik = Distrik::where('aktif', true)->orderBy('nama_distrik')->get();
+        $daftarPekerjaan = JenisPekerjaan::utama()->where('aktif', true)->orderBy('nama_pekerjaan')->get();
+        $daftarPetak = Petak::where('status_petak', 'aktif')->with('distrik')->orderBy('kode_petak')->get();
+        $daftarJenisBbm = JenisBbm::where('aktif', true)->orderBy('nama_bbm')->get();
 
-        return (float) ($tarif ?? 0.0);
+        $daftarSpk = Spk::where('status_spk', Spk::DISETUJUI)
+            ->when($termasukSpkId, fn ($q) => $q->orWhere('id', $termasukSpkId))
+            ->when($termasukSpkId === null && $idTimBoleh !== null, function ($q) use ($idTimBoleh) {
+                $q->where(fn ($sub) => $sub->whereNull('tim_id')->orWhereIn('tim_id', $idTimBoleh));
+            })
+            ->with(['distrik', 'tim', 'jenisPekerjaan', 'detail.petak'])
+            ->latest('id')
+            ->get();
+
+        $statusPekerjaan = DetailRealisasi::statusPekerjaan();
+
+        return compact(
+            'daftarTim',
+            'daftarDistrik',
+            'daftarPekerjaan',
+            'daftarPetak',
+            'daftarSpk',
+            'daftarJenisBbm',
+            'statusPekerjaan'
+        );
     }
 
-    private function cariTarifMappingAktif(string $tanggalPekerjaan): float
+    /** Validasi payload laporan realisasi bersama (dipakai oleh store & update). */
+    private function validasiInputRealisasi(Request $request, ?LaporanRealisasi $realisasi = null, ?array $idTimBoleh = null): array
     {
-        $pekerjaanMapping = JenisPekerjaan::where('tipe', JenisPekerjaan::TIPE_ADDON)
-            ->orWhere('kode_pekerjaan', 'SRV-MAPPING')
-            ->first();
+        $wajibTanggalPetak = $realisasi ? 'required' : 'nullable';
 
-        if (! $pekerjaanMapping) {
-            return 30000.00;
+        return $request->validate([
+            'nomor_laporan' => ['nullable', 'string', 'max:60'],
+            'tim_id' => [
+                'required',
+                'exists:tim,id',
+                function ($attribute, $value, $fail) use ($realisasi, $idTimBoleh) {
+                    if ($realisasi === null && $idTimBoleh !== null && ! in_array((int) $value, $idTimBoleh, true)) {
+                        $fail('Anda tidak memiliki hak akses untuk menginput atas nama tim ini.');
+
+                        return;
+                    }
+
+                    $timDipilih = Tim::with('drone')->find($value);
+                    $gantiTimSaatEdit = $realisasi === null || (int) $value !== (int) $realisasi->tim_id;
+                    $pesanKendalaDrone = $gantiTimSaatEdit ? $timDipilih?->drone?->pesanTidakSiapOperasi() : null;
+                    if ($pesanKendalaDrone !== null) {
+                        $fail($pesanKendalaDrone);
+                    }
+                },
+            ],
+            'nama_tim_manual' => ['nullable', 'string', 'max:150'],
+            'nama_pilot' => ['required', 'string', 'max:150'],
+            'nama_copilot' => ['nullable', 'string', 'max:150'],
+            'nama_helper' => ['nullable'],
+            'nama_helper.*' => ['nullable', 'string', 'max:150'],
+            'spk_id' => ['required', 'exists:spk,id'],
+            'periode_bulan' => ['required', 'integer', 'between:1,12'],
+            'periode_tahun' => ['required', 'integer', 'min:2020', 'max:2035'],
+            'distrik_id' => ['required', 'exists:distrik,id'],
+            'ajukan' => ['nullable', 'boolean'],
+            'lampiran.*' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
+            'petak' => ['required', 'array', 'min:1'],
+            'petak.*.tanggal_pekerjaan' => [$wajibTanggalPetak, 'date'],
+            'petak.*.petak_id' => ['nullable', 'exists:petak,id'],
+            'petak.*.kode_petak_manual' => ['nullable', 'string', 'max:80'],
+            'petak.*.jenis_pekerjaan_id' => ['required', 'exists:jenis_pekerjaan,id'],
+            'petak.*.luas_spk_ha' => ['nullable', 'numeric', 'min:0'],
+            'petak.*.luas_realisasi_ha' => ['required', 'numeric', 'min:0'],
+            'petak.*.perlu_mapping' => ['nullable', 'boolean'],
+            'petak.*.status_pekerjaan' => ['nullable', 'string'],
+            'petak.*.keterangan_kendala' => ['nullable', 'string', 'max:500'],
+            'ada_kendala' => ['nullable', 'in:0,1'],
+            'catatan_kendala' => ['nullable', 'string', 'max:1000', 'required_if:ada_kendala,1'],
+            'ada_bbm' => ['nullable', 'in:0,1'],
+            'keterangan_tanpa_bbm' => ['nullable', 'string', 'max:500', 'required_if:ada_bbm,0'],
+            'catat_bbm' => ['nullable', 'boolean'],
+            'bbm_items' => ['nullable', 'array'],
+            'bbm_items.*.jenis_bbm_id' => ['nullable', 'exists:jenis_bbm,id'],
+            'bbm_items.*.keperluan' => ['nullable', 'string', 'max:100'],
+            'bbm_items.*.jumlah_liter' => ['nullable', 'numeric', 'min:0.01'],
+            'bbm_items.*.keterangan' => ['nullable', 'string', 'max:255'],
+            'bbm_jenis_bbm_id' => ['nullable', 'exists:jenis_bbm,id'],
+            'bbm_jumlah_liter' => ['nullable', 'numeric', 'min:0.01'],
+            'bbm_keterangan' => ['nullable', 'string', 'max:255'],
+        ], [
+            'spk_id.required' => 'Wajib memilih SPK yang diterbitkan oleh Kepala Lapangan.',
+            'spk_id.exists' => 'SPK yang dipilih tidak ditemukan dalam sistem.',
+            'nama_pilot.required' => 'Nama Pilot wajib diisi untuk pelaporan tim di lapangan.',
+            'petak.required' => 'Minimal satu baris pekerjaan petak harus diisi.',
+            'petak.*.tanggal_pekerjaan.required' => 'Tanggal pekerjaan wajib diisi.',
+            'petak.*.jenis_pekerjaan_id.required' => 'Pilih jenis pekerjaan.',
+            'petak.*.luas_realisasi_ha.required' => 'Isi luas realisasi (Ha).',
+            'bbm_jenis_bbm_id.required_if' => 'Pilih jenis BBM jika mencatat konsumsi bahan bakar.',
+            'bbm_jumlah_liter.required_if' => 'Isi jumlah liter BBM yang digunakan.',
+        ]);
+    }
+
+    /**
+     * Validasi aturan ketat SPK resmi, kecocokan distrik/petak SPK, kondisi kendala, dan wajib BBM.
+     *
+     * @return array{data: array<string, mixed>, adaKendala: bool, adaBbm: bool}|RedirectResponse
+     */
+    private function validasiBarisDanKondisi(Request $request, array $data, Spk $spk, string $tanggalPatokan): array|RedirectResponse
+    {
+        if (($spk->jenis_spk ?? Spk::JENIS_RESMI) !== Spk::JENIS_RESMI) {
+            return back()->withErrors(['spk_id' => 'SPK wajib berstatus SPK Resmi sebelum pekerjaan dilaksanakan (tidak diperbolehkan memakai SPK Sementara).'])->withInput();
         }
 
-        $tarif = \App\Models\TarifPekerjaan::where('jenis_pekerjaan_id', $pekerjaanMapping->id)
-            ->where('berlaku_mulai', '<=', $tanggalPekerjaan)
-            ->where(fn ($q) => $q->whereNull('berlaku_sampai')->orWhere('berlaku_sampai', '>=', $tanggalPekerjaan))
-            ->latest('berlaku_mulai')
-            ->value('nilai_tarif');
-
-        if (! $tarif) {
-            $tarif = \App\Models\TarifPekerjaan::where('jenis_pekerjaan_id', $pekerjaanMapping->id)
-                ->latest('berlaku_mulai')
-                ->value('nilai_tarif');
+        if ($spk->tanggal_spk && $spk->tanggal_spk->toDateString() > $tanggalPatokan) {
+            return back()->withErrors([
+                'spk_id' => "SPK wajib diterbitkan sebelum atau pada tanggal pekerjaan ({$tanggalPatokan}). Tanggal SPK terpilih adalah {$spk->tanggal_spk->format('d/m/Y')}.",
+            ])->withInput();
         }
 
-        return (float) ($tarif ?? 30000.00);
+        if ((int) $data['distrik_id'] !== (int) $spk->distrik_id) {
+            return back()->withErrors(['distrik_id' => 'Distrik laporan harus sesuai dengan distrik SPK terpilih (' . ($spk->distrik?->nama_distrik ?? '') . ').'])->withInput();
+        }
+
+        $targetPetakId = $spk->detail->first()?->petak_id;
+        $targetPetakIds = $spk->detail->pluck('petak_id')->filter()->all();
+
+        foreach ($data['petak'] as $idx => &$row) {
+            if (empty($row['petak_id']) && $targetPetakId) {
+                $row['petak_id'] = $targetPetakId;
+            } elseif (! empty($row['petak_id']) && ! empty($targetPetakIds) && ! in_array((int) $row['petak_id'], $targetPetakIds, true)) {
+                return back()->withErrors(["petak.{$idx}.petak_id" => 'Petak pada baris ke-' . ($idx + 1) . " bukan bagian dari target SPK terpilih ({$spk->nomor_spk})."])->withInput();
+            }
+
+            if (empty($row['jenis_pekerjaan_id']) && $spk->jenis_pekerjaan_id) {
+                $row['jenis_pekerjaan_id'] = $spk->jenis_pekerjaan_id;
+            }
+        }
+        unset($row);
+
+        $adaKendala = $request->has('ada_kendala')
+            ? $request->boolean('ada_kendala')
+            : (! empty($data['catatan_kendala']) || collect($data['petak'])->contains(fn ($p) => ($p['status_pekerjaan'] ?? '') === 'terkendala'));
+
+        $adaBbm = $request->has('ada_bbm')
+            ? $request->boolean('ada_bbm')
+            : ($request->boolean('catat_bbm') || ! empty($data['bbm_items']) || ! empty($data['bbm_jumlah_liter']));
+
+        if ($adaBbm) {
+            $adaItemValid = collect($request->input('bbm_items', []))
+                ->contains(fn ($it) => (float) ($it['jumlah_liter'] ?? 0) > 0 && ! empty($it['jenis_bbm_id']));
+            if (! $adaItemValid && empty($data['bbm_jumlah_liter'])) {
+                return back()->withErrors(['bbm_items' => 'Karena memilih "Ada Penggunaan BBM", wajib mengisi minimal satu rincian BBM dengan jumlah liter lebih dari 0.'])->withInput();
+            }
+        }
+
+        $totalLuasInput = collect($data['petak'])->sum(fn ($p) => (float) ($p['luas_realisasi_ha'] ?? 0));
+        if (! $adaKendala && $totalLuasInput <= 0) {
+            return back()->withErrors(['petak.0.luas_realisasi_ha' => 'Luas realisasi tidak boleh 0.00 Ha jika operasional berjalan lancar tanpa kendala. Jika pekerjaan batal terbang atau terhenti, silakan pilih "Terdapat Kendala Lapangan".'])->withInput();
+        }
+
+        return ['data' => $data, 'adaKendala' => $adaKendala, 'adaBbm' => $adaBbm];
+    }
+
+    /** Simpan detail realisasi petak beserta tarif pekerjaan dan tarif mapping aktif. */
+    private function simpanDetailRealisasi(LaporanRealisasi $laporan, Spk $spk, array $data, bool $adaKendala, ?string $tanggalPaksa = null): void
+    {
+        $spk->loadMissing('detail');
+        $detailSpkByPetakId = $spk->detail->keyBy('petak_id');
+
+        foreach ($data['petak'] as $row) {
+            $tanggalPekerjaan = $tanggalPaksa ?? (string) $row['tanggal_pekerjaan'];
+            $tarifAktif = TarifPekerjaan::tarifAktifUntuk((int) $row['jenis_pekerjaan_id'], $tanggalPekerjaan) ?? 0.0;
+
+            $petakId = ! empty($row['petak_id']) ? (int) $row['petak_id'] : null;
+            $spkItem = $petakId ? ($detailSpkByPetakId[$petakId] ?? null) : null;
+            $perluMapping = isset($row['perlu_mapping'])
+                ? filter_var($row['perlu_mapping'], FILTER_VALIDATE_BOOLEAN)
+                : ($spkItem?->perlu_mapping ?? false);
+
+            $tarifMapping = $perluMapping
+                ? ($spkItem?->tarif_mapping_per_ha ?? TarifPekerjaan::tarifMappingAktif($tanggalPekerjaan))
+                : null;
+
+            $ketKendala = ! empty($row['keterangan_kendala'])
+                ? $row['keterangan_kendala']
+                : ($adaKendala ? ($data['catatan_kendala'] ?? null) : null);
+
+            $statusPekerjaan = ! empty($row['status_pekerjaan'])
+                ? $row['status_pekerjaan']
+                : ($adaKendala ? 'terkendala' : 'selesai');
+
+            if ($adaKendala && ($statusPekerjaan === 'selesai' || (float) ($row['luas_realisasi_ha'] ?? 0) == 0.0)) {
+                $statusPekerjaan = 'terkendala';
+            }
+
+            DetailRealisasi::create([
+                'laporan_realisasi_id' => $laporan->id,
+                'tanggal_pekerjaan' => $tanggalPekerjaan,
+                'petak_id' => $petakId,
+                'kode_petak_manual' => empty($petakId) ? ($row['kode_petak_manual'] ?? null) : null,
+                'jenis_pekerjaan_id' => $row['jenis_pekerjaan_id'],
+                'luas_realisasi_ha' => $row['luas_realisasi_ha'],
+                'perlu_mapping' => $perluMapping,
+                'status_pekerjaan' => $statusPekerjaan,
+                'keterangan_kendala' => $ketKendala,
+                'tarif_per_ha' => $tarifAktif,
+                'tarif_mapping_per_ha' => $tarifMapping,
+            ]);
+        }
+    }
+
+    /** Simpan berkas foto/dokumen lampiran realisasi ke storage publik. */
+    private function simpanLampiranBerkas(Request $request, LaporanRealisasi $laporan): void
+    {
+        if (! $request->hasFile('lampiran')) {
+            return;
+        }
+
+        foreach ($request->file('lampiran') as $file) {
+            LampiranRealisasi::create([
+                'laporan_realisasi_id' => $laporan->id,
+                'nama_berkas_asli' => $file->getClientOriginalName(),
+                'lokasi_berkas' => $file->store('lampiran/realisasi', 'public'),
+                'jenis_lampiran' => 'Foto / Bukti Pekerjaan',
+                'diunggah_oleh' => Auth::id(),
+            ]);
+        }
+    }
+
+    /** Simpan rincian konsumsi BBM repeater tertaut laporan realisasi. */
+    private function simpanBbmRepeater(Request $request, LaporanRealisasi $laporan, array $data, bool $adaBbm, bool $hapusBelumVerif = false): void
+    {
+        if ($hapusBelumVerif) {
+            $laporan->transaksiBbm()->where('status_verifikasi', '!=', TransaksiBbm::TERVERIFIKASI)->delete();
+        }
+
+        if (! $adaBbm) {
+            return;
+        }
+
+        $rawBbmItems = $request->input('bbm_items', []);
+        if (empty($rawBbmItems) && ! empty($data['bbm_jumlah_liter']) && ! empty($data['bbm_jenis_bbm_id'])) {
+            $rawBbmItems = [[
+                'jenis_bbm_id' => $data['bbm_jenis_bbm_id'],
+                'keperluan' => 'operasional_drone',
+                'jumlah_liter' => $data['bbm_jumlah_liter'],
+                'keterangan' => $data['bbm_keterangan'] ?? null,
+            ]];
+        }
+
+        foreach ($rawBbmItems as $item) {
+            $liter = (float) ($item['jumlah_liter'] ?? 0);
+            $jenisBbmId = (int) ($item['jenis_bbm_id'] ?? 0);
+            if ($liter <= 0 || ! $jenisBbmId) {
+                continue;
+            }
+
+            $hargaSatuan = JenisBbm::find($jenisBbmId)?->harga_per_liter ?? 0;
+            $totalBiaya = round($liter * $hargaSatuan, 2);
+
+            TransaksiBbm::create([
+                'nomor_transaksi' => 'BBM/' . now()->format('Y/m/') . str_pad((string) rand(1, 99999), 5, '0', STR_PAD_LEFT),
+                'tim_id' => $data['tim_id'],
+                'jenis_bbm_id' => $jenisBbmId,
+                'jenis_transaksi' => TransaksiBbm::PENGGUNAAN,
+                'tanggal_transaksi' => $data['petak'][0]['tanggal_pekerjaan'] ?? now()->toDateString(),
+                'jumlah_liter' => $liter,
+                'harga_per_liter' => $hargaSatuan > 0 ? $hargaSatuan : null,
+                'total_biaya' => $totalBiaya > 0 ? $totalBiaya : null,
+                'keperluan' => ! empty($item['keperluan']) ? $item['keperluan'] : 'operasional_drone',
+                'keterangan' => ! empty($item['keterangan']) ? $item['keterangan'] : "Konsumsi BBM operasional untuk {$laporan->nomor_laporan}",
+                'status_verifikasi' => TransaksiBbm::MENUNGGU_PEMERIKSAAN,
+                'laporan_realisasi_id' => $laporan->id,
+                'diinput_oleh' => Auth::id(),
+            ]);
+        }
     }
 
     /** Ubah status penagihan detail realisasi (`tagih_spk`, `pending`, atau `selisih_luasan`) untuk kontrol Finance/Kepala. */

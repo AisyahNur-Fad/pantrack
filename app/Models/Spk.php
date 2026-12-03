@@ -33,7 +33,6 @@ class Spk extends Model
         'tanggal_persetujuan',
         'status_spk',
         'jenis_spk',
-        'catatan_perbaikan',
         'berkas_spk',
         'keterangan',
     ];

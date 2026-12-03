@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\DetailSpk;
 use App\Models\Distrik;
+use App\Models\Drone;
 use App\Models\JenisPekerjaan;
 use App\Models\LaporanRealisasi;
+use App\Models\Peran;
 use App\Models\Petak;
 use App\Models\Pt;
 use App\Models\Spk;
@@ -64,112 +66,26 @@ class SpkController extends Controller
 
     public function create(): View
     {
-        $pengguna = Auth::user();
-        if (! $pengguna->adalahKepalaLapangan()) {
-            abort(403, 'Hanya Kepala Lapangan yang berhak membuat SPK operasional.');
-        }
+        $this->pastikanKepalaLapangan('Hanya Kepala Lapangan yang berhak membuat SPK operasional.');
 
-        $daftarPt = Pt::where('aktif', true)->orderBy('nama_pt')->get();
-        $daftarDistrik = Distrik::where('aktif', true)->with('pt')->orderBy('nama_distrik')->get();
-        // Hanya pekerjaan pokok / aplikasi drone (tipe = utama) yang muncul di dropdown utama
-        $daftarPekerjaan = JenisPekerjaan::utama()->where('aktif', true)->orderBy('nama_pekerjaan')->get();
-        $daftarPetak = Petak::where('status_petak', 'aktif')->with('distrik')->orderBy('kode_petak')->get();
-        $daftarTim = Tim::with('drone')->where('status_tim', 'aktif')->orderBy('nama_tim')->get();
-
-        $tarifMappingDefault = $this->cariTarifMappingAktif(now()->toDateString());
-        $mapTarifPekerjaan = $daftarPekerjaan->mapWithKeys(function ($p) {
-            return [$p->id => (float) ($p->tarifAktif?->nilai_tarif ?? 0)];
-        })->all();
-
-        $mapSingkatanDistrik = $daftarDistrik->mapWithKeys(fn ($d) => [$d->id => $d->singkatan])->all();
-
-        return view('spk.create', compact('daftarPt', 'daftarDistrik', 'daftarPekerjaan', 'daftarPetak', 'daftarTim', 'tarifMappingDefault', 'mapTarifPekerjaan', 'mapSingkatanDistrik'));
+        return view('spk.create', $this->siapkanDataFormulir(now()->toDateString()));
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $pengguna = Auth::user();
-        if (! $pengguna->adalahKepalaLapangan()) {
-            abort(403, 'Hanya Kepala Lapangan yang berhak membuat SPK operasional.');
+        $pengguna = $this->pastikanKepalaLapangan('Hanya Kepala Lapangan yang berhak membuat SPK operasional.');
+
+        $hasil = $this->validasiInputSpk($request);
+        if ($hasil instanceof RedirectResponse) {
+            return $hasil;
         }
+        $data = $hasil;
 
-        // Kompatibilitas mundur: Jika pt_id tidak disertakan tetapi distrik_id ada, isi otomatis dari model Distrik
-        if (! $request->filled('pt_id') && $request->filled('distrik_id')) {
-            $distrikItem = Distrik::find($request->input('distrik_id'));
-            if ($distrikItem && $distrikItem->pt_id) {
-                $request->merge(['pt_id' => $distrikItem->pt_id]);
-            }
-        }
-
-        $data = $request->validate([
-            'nomor_spk' => ['required', 'string', 'max:100', 'unique:spk,nomor_spk'],
-            'tanggal_spk' => ['required', 'date'],
-            'periode_bulan' => ['required', 'integer', 'between:1,12'],
-            'periode_tahun' => ['required', 'integer', 'min:2020', 'max:2035'],
-            'pt_id' => ['required', 'exists:pt,id'],
-            'distrik_id' => [
-                'required',
-                'exists:distrik,id',
-                Rule::exists('distrik', 'id')->where(fn ($q) => $q->where('pt_id', $request->input('pt_id'))),
-            ],
-            'tim_id' => ['nullable', 'exists:tim,id'],
-            'jenis_pekerjaan_id' => ['nullable', 'exists:jenis_pekerjaan,id'],
-            'jenis_spk' => ['nullable', Rule::in([Spk::JENIS_RESMI])],
-            'berkas_spk' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
-            'keterangan' => ['nullable', 'string', 'max:1000'],
-            'petak' => ['required', 'array', 'min:1'],
-            'petak.*.petak_id' => [
-                'nullable',
-                Rule::exists('petak', 'id')->where(fn ($q) => $q->where('distrik_id', $request->input('distrik_id'))),
-            ],
-            'petak.*.nomor_petak_baru' => ['nullable', 'string', 'max:80'],
-            'petak.*.luas_target_ha' => ['required', 'numeric', 'min:0.01'],
-            'petak.*.perlu_mapping' => ['nullable'],
-            'petak.*.catatan' => ['nullable', 'string', 'max:255'],
-        ], [
-            'pt_id.required' => 'Pilih perusahaan (PT) terlebih dahulu.',
-            'pt_id.exists' => 'Perusahaan (PT) yang dipilih tidak valid.',
-            'distrik_id.required' => 'Pilih distrik operasional.',
-            'distrik_id.exists' => 'Distrik yang dipilih tidak terdaftar pada perusahaan (PT) yang ditentukan.',
-            'petak.required' => 'Minimal satu petak target harus ditambahkan ke dalam SPK.',
-            'petak.*.petak_id.exists' => 'Petak yang dipilih tidak terdaftar pada distrik yang ditentukan.',
-            'petak.*.luas_target_ha.required' => 'Isi luas target (Ha).',
-        ]);
-
-        foreach ($data['petak'] as $idx => $barisPetak) {
-            $adaId = !empty($barisPetak['petak_id']);
-            $adaBaru = !empty(trim((string) ($barisPetak['nomor_petak_baru'] ?? '')));
-            if (!$adaId && !$adaBaru) {
-                return back()->withInput()->withErrors([
-                    "petak.{$idx}.petak_id" => 'Pilih petak terdaftar atau ketik nomor petak baru.',
-                ]);
-            }
-        }
-
-        if (!empty($data['tim_id'])) {
-            $timPilihan = Tim::with('drone')->find($data['tim_id']);
-            if ($timPilihan && $timPilihan->drone && in_array($timPilihan->drone->status_operasional, [\App\Models\Drone::STATUS_PERAWATAN, \App\Models\Drone::STATUS_TIDAK_BEROPERASI], true)) {
-                $statusTeks = $timPilihan->drone->status_operasional === \App\Models\Drone::STATUS_PERAWATAN ? 'PERAWATAN' : 'TIDAK BEROPERASI';
-                return back()->withInput()->withErrors([
-                    'tim_id' => "Tim {$timPilihan->nama_tim} tidak dapat ditugaskan karena unit Drone {$timPilihan->drone->nomor_drone} sedang dalam status {$statusTeks}" . ($timPilihan->drone->catatan_perawatan ? " ({$timPilihan->drone->catatan_perawatan})" : "") . ".",
-                ]);
-            }
-        }
-
-        $berkasPath = null;
-
-        if ($request->hasFile('berkas_spk')) {
-            $berkasPath = $request->file('berkas_spk')->store('lampiran/spk', 'public');
-        }
+        $berkasPath = $request->hasFile('berkas_spk')
+            ? $request->file('berkas_spk')->store('lampiran/spk', 'public')
+            : null;
 
         DB::transaction(function () use ($data, $berkasPath, $pengguna, &$spk) {
-            $distrik = Distrik::findOrFail($data['distrik_id']);
-            $prefixSingkat = $distrik->singkatan;
-            $prefixLengkap = strtoupper(trim((string) $distrik->kode_distrik));
-
-            $tarifAktif = $this->cariTarifAktif($data['jenis_pekerjaan_id'] ?? null, (string) $data['tanggal_spk']);
-            $tarifMapping = $this->cariTarifMappingAktif((string) $data['tanggal_spk']);
-
             $spk = Spk::create([
                 'nomor_spk' => $data['nomor_spk'],
                 'tanggal_spk' => $data['tanggal_spk'],
@@ -187,42 +103,7 @@ class SpkController extends Controller
                 'keterangan' => $data['keterangan'] ?? null,
             ]);
 
-            foreach ($data['petak'] as $item) {
-                $petakId = $item['petak_id'] ?? null;
-                $nomorBaru = trim((string) ($item['nomor_petak_baru'] ?? ''));
-
-                if (empty($petakId) && !empty($nomorBaru)) {
-                    $nomorBaruBersih = strtoupper(preg_replace('/[^A-Za-z0-9_-]/', '', $nomorBaru));
-                    if ($prefixLengkap !== '' && str_starts_with($nomorBaruBersih, $prefixLengkap)) {
-                        $kodePetakFinal = $nomorBaruBersih;
-                    } elseif ($prefixSingkat !== '' && str_starts_with($nomorBaruBersih, $prefixSingkat)) {
-                        $kodePetakFinal = $nomorBaruBersih;
-                    } else {
-                        $kodePetakFinal = $prefixSingkat . $nomorBaruBersih;
-                    }
-
-                    $petakRecord = Petak::firstOrCreate(
-                        ['distrik_id' => $distrik->id, 'kode_petak' => $kodePetakFinal],
-                        [
-                            'nama_petak' => 'Petak ' . $kodePetakFinal,
-                            'luas_petak_ha' => (float) $item['luas_target_ha'],
-                            'status_petak' => Petak::STATUS_AKTIF,
-                        ]
-                    );
-                    $petakId = $petakRecord->id;
-                }
-
-                $perluMapping = !empty($item['perlu_mapping']);
-                DetailSpk::create([
-                    'spk_id' => $spk->id,
-                    'petak_id' => $petakId,
-                    'luas_target_ha' => $item['luas_target_ha'],
-                    'tarif_per_ha' => $tarifAktif,
-                    'perlu_mapping' => $perluMapping,
-                    'tarif_mapping_per_ha' => $perluMapping ? $tarifMapping : null,
-                    'catatan' => $item['catatan'] ?? null,
-                ]);
-            }
+            $this->simpanDetailSpk($spk, $data);
         });
 
         $this->aktivitas->catat('Mencatat SPK Baru', $spk, "Nomor SPK: {$spk->nomor_spk}");
@@ -258,108 +139,34 @@ class SpkController extends Controller
 
     public function edit(Spk $spk): View
     {
-        $pengguna = Auth::user();
-        if (! $pengguna->adalahKepalaLapangan()) {
-            abort(403, 'Hanya Kepala Lapangan yang berhak mengubah SPK.');
-        }
+        $this->pastikanKepalaLapangan('Hanya Kepala Lapangan yang berhak mengubah SPK.');
 
         if ($spk->laporanRealisasi()->exists()) {
             abort(403, 'SPK yang sudah memiliki laporan realisasi tidak dapat diubah lagi.');
         }
 
-        $daftarPt = Pt::where('aktif', true)->orderBy('nama_pt')->get();
-        $daftarDistrik = Distrik::where('aktif', true)->with('pt')->orderBy('nama_distrik')->get();
-        // Hanya pekerjaan pokok / aplikasi drone yang muncul di dropdown utama
-        $daftarPekerjaan = JenisPekerjaan::utama()->where('aktif', true)->orderBy('nama_pekerjaan')->get();
-        $daftarPetak = Petak::where('status_petak', 'aktif')->with('distrik')->orderBy('kode_petak')->get();
-        $daftarTim = Tim::with('drone')->where('status_tim', 'aktif')->orderBy('nama_tim')->get();
-
         $spk->load(['detail.petak', 'distrik.pt']);
-        $selectedPtId = $spk->distrik?->pt_id;
+        $tanggalAcuan = $spk->tanggal_spk?->toDateString() ?: now()->toDateString();
 
-        $tarifMappingDefault = $this->cariTarifMappingAktif($spk->tanggal_spk?->toDateString() ?: now()->toDateString());
-        $mapTarifPekerjaan = $daftarPekerjaan->mapWithKeys(function ($p) {
-            return [$p->id => (float) ($p->tarifAktif?->nilai_tarif ?? 0)];
-        })->all();
-
-        $mapSingkatanDistrik = $daftarDistrik->mapWithKeys(fn ($d) => [$d->id => $d->singkatan])->all();
-
-        return view('spk.edit', compact('spk', 'daftarPt', 'daftarDistrik', 'daftarPekerjaan', 'daftarPetak', 'daftarTim', 'selectedPtId', 'tarifMappingDefault', 'mapTarifPekerjaan', 'mapSingkatanDistrik'));
+        return view('spk.edit', array_merge(
+            $this->siapkanDataFormulir($tanggalAcuan),
+            ['spk' => $spk, 'selectedPtId' => $spk->distrik?->pt_id]
+        ));
     }
 
     public function update(Request $request, Spk $spk): RedirectResponse
     {
-        $pengguna = Auth::user();
-        if (! $pengguna->adalahKepalaLapangan()) {
-            abort(403, 'Hanya Kepala Lapangan yang berhak mengubah SPK.');
-        }
+        $this->pastikanKepalaLapangan('Hanya Kepala Lapangan yang berhak mengubah SPK.');
 
         if ($spk->laporanRealisasi()->exists()) {
             abort(403, 'SPK yang sudah memiliki laporan realisasi tidak dapat diubah lagi.');
         }
 
-        // Kompatibilitas mundur: Jika pt_id tidak disertakan tetapi distrik_id ada, isi otomatis dari model Distrik
-        if (! $request->filled('pt_id') && $request->filled('distrik_id')) {
-            $distrikItem = Distrik::find($request->input('distrik_id'));
-            if ($distrikItem && $distrikItem->pt_id) {
-                $request->merge(['pt_id' => $distrikItem->pt_id]);
-            }
+        $hasil = $this->validasiInputSpk($request, $spk);
+        if ($hasil instanceof RedirectResponse) {
+            return $hasil;
         }
-
-        $data = $request->validate([
-            'nomor_spk' => ['required', 'string', 'max:100', 'unique:spk,nomor_spk,'.$spk->id],
-            'tanggal_spk' => ['required', 'date'],
-            'periode_bulan' => ['required', 'integer', 'between:1,12'],
-            'periode_tahun' => ['required', 'integer', 'min:2020', 'max:2035'],
-            'pt_id' => ['required', 'exists:pt,id'],
-            'distrik_id' => [
-                'required',
-                'exists:distrik,id',
-                Rule::exists('distrik', 'id')->where(fn ($q) => $q->where('pt_id', $request->input('pt_id'))),
-            ],
-            'tim_id' => ['nullable', 'exists:tim,id'],
-            'jenis_pekerjaan_id' => ['nullable', 'exists:jenis_pekerjaan,id'],
-            'jenis_spk' => ['nullable', Rule::in([Spk::JENIS_RESMI])],
-            'berkas_spk' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
-            'keterangan' => ['nullable', 'string', 'max:1000'],
-            'petak' => ['required', 'array', 'min:1'],
-            'petak.*.petak_id' => [
-                'nullable',
-                Rule::exists('petak', 'id')->where(fn ($q) => $q->where('distrik_id', $request->input('distrik_id'))),
-            ],
-            'petak.*.nomor_petak_baru' => ['nullable', 'string', 'max:80'],
-            'petak.*.luas_target_ha' => ['required', 'numeric', 'min:0.01'],
-            'petak.*.perlu_mapping' => ['nullable'],
-            'petak.*.catatan' => ['nullable', 'string', 'max:255'],
-        ], [
-            'pt_id.required' => 'Pilih perusahaan (PT) terlebih dahulu.',
-            'pt_id.exists' => 'Perusahaan (PT) yang dipilih tidak valid.',
-            'distrik_id.required' => 'Pilih distrik operasional.',
-            'distrik_id.exists' => 'Distrik yang dipilih tidak terdaftar pada perusahaan (PT) yang ditentukan.',
-            'petak.required' => 'Minimal satu petak target harus ditambahkan ke dalam SPK.',
-            'petak.*.petak_id.exists' => 'Petak yang dipilih tidak terdaftar pada distrik yang ditentukan.',
-            'petak.*.luas_target_ha.required' => 'Isi luas target (Ha).',
-        ]);
-
-        foreach ($data['petak'] as $idx => $barisPetak) {
-            $adaId = !empty($barisPetak['petak_id']);
-            $adaBaru = !empty(trim((string) ($barisPetak['nomor_petak_baru'] ?? '')));
-            if (!$adaId && !$adaBaru) {
-                return back()->withInput()->withErrors([
-                    "petak.{$idx}.petak_id" => 'Pilih petak terdaftar atau ketik nomor petak baru.',
-                ]);
-            }
-        }
-
-        if (!empty($data['tim_id'])) {
-            $timPilihan = Tim::with('drone')->find($data['tim_id']);
-            if ($timPilihan && $timPilihan->drone && in_array($timPilihan->drone->status_operasional, [\App\Models\Drone::STATUS_PERAWATAN, \App\Models\Drone::STATUS_TIDAK_BEROPERASI], true)) {
-                $statusTeks = $timPilihan->drone->status_operasional === \App\Models\Drone::STATUS_PERAWATAN ? 'PERAWATAN' : 'TIDAK BEROPERASI';
-                return back()->withInput()->withErrors([
-                    'tim_id' => "Tim {$timPilihan->nama_tim} tidak dapat ditugaskan karena unit Drone {$timPilihan->drone->nomor_drone} sedang dalam status {$statusTeks}" . ($timPilihan->drone->catatan_perawatan ? " ({$timPilihan->drone->catatan_perawatan})" : "") . ".",
-                ]);
-            }
-        }
+        $data = $hasil;
 
         if ($request->hasFile('berkas_spk')) {
             if ($spk->berkas_spk) {
@@ -369,10 +176,6 @@ class SpkController extends Controller
         }
 
         DB::transaction(function () use ($data, $spk) {
-            $distrik = Distrik::findOrFail($data['distrik_id']);
-            $prefixSingkat = $distrik->singkatan;
-            $prefixLengkap = strtoupper(trim((string) $distrik->kode_distrik));
-
             $spk->update([
                 'nomor_spk' => $data['nomor_spk'],
                 'tanggal_spk' => $data['tanggal_spk'],
@@ -385,46 +188,8 @@ class SpkController extends Controller
                 'keterangan' => $data['keterangan'] ?? null,
             ]);
 
-            // Replace detail target petak
-            $tarifAktif = $this->cariTarifAktif($data['jenis_pekerjaan_id'] ?? null, (string) $data['tanggal_spk']);
-            $tarifMapping = $this->cariTarifMappingAktif((string) $data['tanggal_spk']);
             $spk->detail()->delete();
-            foreach ($data['petak'] as $item) {
-                $petakId = $item['petak_id'] ?? null;
-                $nomorBaru = trim((string) ($item['nomor_petak_baru'] ?? ''));
-
-                if (empty($petakId) && !empty($nomorBaru)) {
-                    $nomorBaruBersih = strtoupper(preg_replace('/[^A-Za-z0-9_-]/', '', $nomorBaru));
-                    if ($prefixLengkap !== '' && str_starts_with($nomorBaruBersih, $prefixLengkap)) {
-                        $kodePetakFinal = $nomorBaruBersih;
-                    } elseif ($prefixSingkat !== '' && str_starts_with($nomorBaruBersih, $prefixSingkat)) {
-                        $kodePetakFinal = $nomorBaruBersih;
-                    } else {
-                        $kodePetakFinal = $prefixSingkat . $nomorBaruBersih;
-                    }
-
-                    $petakRecord = Petak::firstOrCreate(
-                        ['distrik_id' => $distrik->id, 'kode_petak' => $kodePetakFinal],
-                        [
-                            'nama_petak' => 'Petak ' . $kodePetakFinal,
-                            'luas_petak_ha' => (float) $item['luas_target_ha'],
-                            'status_petak' => Petak::STATUS_AKTIF,
-                        ]
-                    );
-                    $petakId = $petakRecord->id;
-                }
-
-                $perluMapping = !empty($item['perlu_mapping']);
-                DetailSpk::create([
-                    'spk_id' => $spk->id,
-                    'petak_id' => $petakId,
-                    'luas_target_ha' => $item['luas_target_ha'],
-                    'tarif_per_ha' => $tarifAktif,
-                    'perlu_mapping' => $perluMapping,
-                    'tarif_mapping_per_ha' => $perluMapping ? $tarifMapping : null,
-                    'catatan' => $item['catatan'] ?? null,
-                ]);
-            }
+            $this->simpanDetailSpk($spk, $data);
         });
 
         $this->aktivitas->catat('Memperbarui SPK', $spk, "Nomor SPK: {$spk->nomor_spk}");
@@ -528,44 +293,162 @@ class SpkController extends Controller
         return response()->file($pathAbsolut);
     }
 
-    private function cariTarifAktif(?int $jenisPekerjaanId, string $tanggalSpk): ?float
+    private function pastikanKepalaLapangan(string $pesan): \App\Models\Pengguna
     {
-        if (! $jenisPekerjaanId) {
-            return null;
+        $pengguna = Auth::user();
+        if (! $pengguna || ! $pengguna->adalahKepalaLapangan()) {
+            abort(403, $pesan);
         }
 
-        $tarif = TarifPekerjaan::where('jenis_pekerjaan_id', $jenisPekerjaanId)
-            ->where('berlaku_mulai', '<=', $tanggalSpk)
-            ->where(fn ($q) => $q->whereNull('berlaku_sampai')->orWhere('berlaku_sampai', '>=', $tanggalSpk))
-            ->latest('berlaku_mulai')
-            ->value('nilai_tarif');
-
-        if (! $tarif) {
-            $tarif = TarifPekerjaan::where('jenis_pekerjaan_id', $jenisPekerjaanId)
-                ->latest('berlaku_mulai')
-                ->value('nilai_tarif');
-        }
-
-        return $tarif ? (float) $tarif : null;
+        return $pengguna;
     }
 
-    private function cariTarifMappingAktif(string $tanggalSpk): float
+    /** Data master bersama untuk form tambah dan ubah SPK. */
+    private function siapkanDataFormulir(string $tanggalAcuan): array
     {
-        $pekerjaanMapping = JenisPekerjaan::addon()->where('kode_pekerjaan', 'SRV-MAPPING')->first();
-        if ($pekerjaanMapping) {
-            $tarif = $this->cariTarifAktif($pekerjaanMapping->id, $tanggalSpk);
-            if ($tarif !== null) {
-                return (float) $tarif;
+        $daftarPt = Pt::where('aktif', true)->orderBy('nama_pt')->get();
+        $daftarDistrik = Distrik::where('aktif', true)->with('pt')->orderBy('nama_distrik')->get();
+        $daftarPekerjaan = JenisPekerjaan::utama()->where('aktif', true)->orderBy('nama_pekerjaan')->get();
+        $daftarPetak = Petak::where('status_petak', 'aktif')->with('distrik')->orderBy('kode_petak')->get();
+        $daftarTim = Tim::with('drone')->where('status_tim', 'aktif')->orderBy('nama_tim')->get();
+
+        $tarifMappingDefault = TarifPekerjaan::tarifMappingAktif($tanggalAcuan);
+        $mapTarifPekerjaan = $daftarPekerjaan->mapWithKeys(fn ($p) => [$p->id => (float) ($p->tarifAktif?->nilai_tarif ?? 0)])->all();
+        $mapSingkatanDistrik = $daftarDistrik->mapWithKeys(fn ($d) => [$d->id => $d->singkatan])->all();
+
+        return compact(
+            'daftarPt',
+            'daftarDistrik',
+            'daftarPekerjaan',
+            'daftarPetak',
+            'daftarTim',
+            'tarifMappingDefault',
+            'mapTarifPekerjaan',
+            'mapSingkatanDistrik'
+        );
+    }
+
+    /** Validasi payload SPK beserta kelengkapan baris petak dan kesiapan unit drone. */
+    private function validasiInputSpk(Request $request, ?Spk $spk = null): array|RedirectResponse
+    {
+        // Kompatibilitas mundur: isi otomatis pt_id dari Distrik bila belum dikirim
+        if (! $request->filled('pt_id') && $request->filled('distrik_id')) {
+            $distrikItem = Distrik::find($request->input('distrik_id'));
+            if ($distrikItem && $distrikItem->pt_id) {
+                $request->merge(['pt_id' => $distrikItem->pt_id]);
             }
         }
 
-        return 30000.00;
+        $uniqueSpkRule = $spk ? 'unique:spk,nomor_spk,' . $spk->id : 'unique:spk,nomor_spk';
+
+        $data = $request->validate([
+            'nomor_spk' => ['required', 'string', 'max:100', $uniqueSpkRule],
+            'tanggal_spk' => ['required', 'date'],
+            'periode_bulan' => ['required', 'integer', 'between:1,12'],
+            'periode_tahun' => ['required', 'integer', 'min:2020', 'max:2035'],
+            'pt_id' => ['required', 'exists:pt,id'],
+            'distrik_id' => [
+                'required',
+                'exists:distrik,id',
+                Rule::exists('distrik', 'id')->where(fn ($q) => $q->where('pt_id', $request->input('pt_id'))),
+            ],
+            'tim_id' => ['nullable', 'exists:tim,id'],
+            'jenis_pekerjaan_id' => ['nullable', 'exists:jenis_pekerjaan,id'],
+            'jenis_spk' => ['nullable', Rule::in([Spk::JENIS_RESMI])],
+            'berkas_spk' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+            'keterangan' => ['nullable', 'string', 'max:1000'],
+            'petak' => ['required', 'array', 'min:1'],
+            'petak.*.petak_id' => [
+                'nullable',
+                Rule::exists('petak', 'id')->where(fn ($q) => $q->where('distrik_id', $request->input('distrik_id'))),
+            ],
+            'petak.*.nomor_petak_baru' => ['nullable', 'string', 'max:80'],
+            'petak.*.luas_target_ha' => ['required', 'numeric', 'min:0.01'],
+            'petak.*.perlu_mapping' => ['nullable'],
+            'petak.*.catatan' => ['nullable', 'string', 'max:255'],
+        ], [
+            'pt_id.required' => 'Pilih perusahaan (PT) terlebih dahulu.',
+            'pt_id.exists' => 'Perusahaan (PT) yang dipilih tidak valid.',
+            'distrik_id.required' => 'Pilih distrik operasional.',
+            'distrik_id.exists' => 'Distrik yang dipilih tidak terdaftar pada perusahaan (PT) yang ditentukan.',
+            'petak.required' => 'Minimal satu petak target harus ditambahkan ke dalam SPK.',
+            'petak.*.petak_id.exists' => 'Petak yang dipilih tidak terdaftar pada distrik yang ditentukan.',
+            'petak.*.luas_target_ha.required' => 'Isi luas target (Ha).',
+        ]);
+
+        foreach ($data['petak'] as $idx => $barisPetak) {
+            $adaId = ! empty($barisPetak['petak_id']);
+            $adaBaru = ! empty(trim((string) ($barisPetak['nomor_petak_baru'] ?? '')));
+            if (! $adaId && ! $adaBaru) {
+                return back()->withInput()->withErrors([
+                    "petak.{$idx}.petak_id" => 'Pilih petak terdaftar atau ketik nomor petak baru.',
+                ]);
+            }
+        }
+
+        if (! empty($data['tim_id'])) {
+            $timPilihan = Tim::with('drone')->find($data['tim_id']);
+            if ($timPilihan && $timPilihan->drone && in_array($timPilihan->drone->status_operasional, [Drone::STATUS_PERAWATAN, Drone::STATUS_TIDAK_BEROPERASI], true)) {
+                $statusTeks = $timPilihan->drone->status_operasional === Drone::STATUS_PERAWATAN ? 'PERAWATAN' : 'TIDAK BEROPERASI';
+                $catatan = $timPilihan->drone->catatan_perawatan ? " ({$timPilihan->drone->catatan_perawatan})" : '';
+
+                return back()->withInput()->withErrors([
+                    'tim_id' => "Tim {$timPilihan->nama_tim} tidak dapat ditugaskan karena unit Drone {$timPilihan->drone->nomor_drone} sedang dalam status {$statusTeks}{$catatan}.",
+                ]);
+            }
+        }
+
+        return $data;
+    }
+
+    /** Menyimpan baris target petak SPK sekaligus membuat petak baru bila diketik manual. */
+    private function simpanDetailSpk(Spk $spk, array $data): void
+    {
+        $distrik = Distrik::findOrFail($data['distrik_id']);
+        $prefixSingkat = $distrik->singkatan;
+        $prefixLengkap = strtoupper(trim((string) $distrik->kode_distrik));
+
+        $tarifAktif = TarifPekerjaan::tarifAktifUntuk($data['jenis_pekerjaan_id'] ?? null, (string) $data['tanggal_spk']);
+        $tarifMapping = TarifPekerjaan::tarifMappingAktif((string) $data['tanggal_spk']);
+
+        foreach ($data['petak'] as $item) {
+            $petakId = $item['petak_id'] ?? null;
+            $nomorBaru = trim((string) ($item['nomor_petak_baru'] ?? ''));
+
+            if (empty($petakId) && $nomorBaru !== '') {
+                $nomorBaruBersih = strtoupper(preg_replace('/[^A-Za-z0-9_-]/', '', $nomorBaru));
+                $sudahBerawalan = ($prefixLengkap !== '' && str_starts_with($nomorBaruBersih, $prefixLengkap))
+                    || ($prefixSingkat !== '' && str_starts_with($nomorBaruBersih, $prefixSingkat));
+                $kodePetakFinal = $sudahBerawalan ? $nomorBaruBersih : $prefixSingkat . $nomorBaruBersih;
+
+                $petakRecord = Petak::firstOrCreate(
+                    ['distrik_id' => $distrik->id, 'kode_petak' => $kodePetakFinal],
+                    [
+                        'nama_petak' => 'Petak ' . $kodePetakFinal,
+                        'luas_petak_ha' => (float) $item['luas_target_ha'],
+                        'status_petak' => Petak::STATUS_AKTIF,
+                    ]
+                );
+                $petakId = $petakRecord->id;
+            }
+
+            $perluMapping = ! empty($item['perlu_mapping']);
+            DetailSpk::create([
+                'spk_id' => $spk->id,
+                'petak_id' => $petakId,
+                'luas_target_ha' => $item['luas_target_ha'],
+                'tarif_per_ha' => $tarifAktif,
+                'perlu_mapping' => $perluMapping,
+                'tarif_mapping_per_ha' => $perluMapping ? $tarifMapping : null,
+                'catatan' => $item['catatan'] ?? null,
+            ]);
+        }
     }
 
     private function pastikanAksesSpk(Spk $spk): void
     {
         $pengguna = Auth::user();
-        if (! $pengguna->punyaPeran(\App\Models\Peran::ADMIN, \App\Models\Peran::PEKERJA_LAPANGAN, \App\Models\Peran::KEPALA_LAPANGAN, \App\Models\Peran::ATASAN)) {
+        if (! $pengguna->punyaPeran(Peran::ADMIN, Peran::PEKERJA_LAPANGAN, Peran::KEPALA_LAPANGAN, Peran::ATASAN)) {
             abort(403, 'Anda tidak memiliki hak akses untuk melihat SPK ini.');
         }
     }

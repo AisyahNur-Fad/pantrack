@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Tim;
 use App\Models\TransaksiBbm;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Layanan kalkulasi saldo dan ringkasan BBM per tim (FR-20, FR-21).

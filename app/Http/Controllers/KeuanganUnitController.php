@@ -170,24 +170,10 @@ class KeuanganUnitController extends Controller
 
         $payloadKantin = $this->olahPayloadKantin($request, $data);
 
-        $pengeluaran = PengeluaranOperasionalUnit::create([
-            'tim_id' => $data['tim_id'],
-            'periode_bulan' => $data['periode_bulan'],
-            'periode_tahun' => $data['periode_tahun'],
-            'tanggal_transaksi' => $data['tanggal_transaksi'],
-            'kategori_biaya' => $data['kategori_biaya'],
-            'keterangan' => $data['keterangan'],
-            'nominal' => $data['nominal'],
-            'nomor_bukti_pi' => $data['nomor_bukti_pi'] ?? null,
-            'nama_vendor' => $data['nama_vendor'] ?? null,
-            'bank_vendor' => $data['bank_vendor'] ?? null,
-            'no_rekening_vendor' => $data['no_rekening_vendor'] ?? null,
-            'atas_nama_vendor' => $data['atas_nama_vendor'] ?? null,
-            'mode_pembebanan_kantin' => $payloadKantin['mode'],
-            'target_personil_kantin' => $payloadKantin['target'],
-            'lampiran_nota' => $path,
-            'diinput_oleh' => Auth::id(),
-        ]);
+        $pengeluaran = PengeluaranOperasionalUnit::create(array_merge(
+            $this->bangunPayloadPengeluaran($data, $payloadKantin, $path),
+            ['diinput_oleh' => Auth::id()]
+        ));
 
         $this->aktivitas->catat(
             'Mencatat Pengeluaran Unit',
@@ -195,11 +181,7 @@ class KeuanganUnitController extends Controller
             "Kategori: {$pengeluaran->kategori_biaya}, Nominal: Rp " . number_format($pengeluaran->nominal, 0, ',', '.')
         );
 
-        return redirect()->route('keuangan.index', [
-            'tim_id' => $data['tim_id'],
-            'bulan' => $data['periode_bulan'],
-            'tahun' => $data['periode_tahun'],
-        ])->with('sukses', 'Pengeluaran operasional unit berhasil dicatat.');
+        return $this->redirectKeuangan((int) $data['tim_id'], (int) $data['periode_bulan'], (int) $data['periode_tahun'], 'Pengeluaran operasional unit berhasil dicatat.');
     }
 
     public function editPengeluaran(PengeluaranOperasionalUnit $pengeluaran): View|RedirectResponse
@@ -207,11 +189,7 @@ class KeuanganUnitController extends Controller
         $this->pastikanAksesAdmin();
 
         if (PenutupanPeriode::apakahTerkunci($pengeluaran->periode_bulan, $pengeluaran->periode_tahun, $pengeluaran->tim_id)) {
-            return redirect()->route('keuangan.index', [
-                'tim_id' => $pengeluaran->tim_id,
-                'bulan' => $pengeluaran->periode_bulan,
-                'tahun' => $pengeluaran->periode_tahun,
-            ])->with('galat', 'Pengeluaran ini berada pada periode pembukuan yang telah ditutup. Silakan buka kembali periode untuk mengubah data.');
+            return $this->redirectKeuangan($pengeluaran->tim_id, $pengeluaran->periode_bulan, $pengeluaran->periode_tahun, 'Pengeluaran ini berada pada periode pembukuan yang telah ditutup. Silakan buka kembali periode untuk mengubah data.', 'galat');
         }
 
         $daftarTim = Tim::where('status_tim', 'aktif')->with(['drone', 'kepalaTim', 'anggota.pengguna'])->orderBy('nama_tim')->get();
@@ -248,24 +226,7 @@ class KeuanganUnitController extends Controller
         }
 
         $payloadKantin = $this->olahPayloadKantin($request, $data);
-
-        $pengeluaran->update([
-            'tim_id' => $data['tim_id'],
-            'periode_bulan' => $data['periode_bulan'],
-            'periode_tahun' => $data['periode_tahun'],
-            'tanggal_transaksi' => $data['tanggal_transaksi'],
-            'kategori_biaya' => $data['kategori_biaya'],
-            'keterangan' => $data['keterangan'],
-            'nominal' => $data['nominal'],
-            'nomor_bukti_pi' => $data['nomor_bukti_pi'] ?? null,
-            'nama_vendor' => $data['nama_vendor'] ?? null,
-            'bank_vendor' => $data['bank_vendor'] ?? null,
-            'no_rekening_vendor' => $data['no_rekening_vendor'] ?? null,
-            'atas_nama_vendor' => $data['atas_nama_vendor'] ?? null,
-            'mode_pembebanan_kantin' => $payloadKantin['mode'],
-            'target_personil_kantin' => $payloadKantin['target'],
-            'lampiran_nota' => $path,
-        ]);
+        $pengeluaran->update($this->bangunPayloadPengeluaran($data, $payloadKantin, $path));
 
         $this->aktivitas->catat(
             'Memperbarui Pengeluaran Unit',
@@ -273,11 +234,7 @@ class KeuanganUnitController extends Controller
             "Nominal: Rp " . number_format($pengeluaran->nominal, 0, ',', '.')
         );
 
-        return redirect()->route('keuangan.index', [
-            'tim_id' => $data['tim_id'],
-            'bulan' => $data['periode_bulan'],
-            'tahun' => $data['periode_tahun'],
-        ])->with('sukses', 'Pengeluaran operasional unit berhasil diperbarui.');
+        return $this->redirectKeuangan((int) $data['tim_id'], (int) $data['periode_bulan'], (int) $data['periode_tahun'], 'Pengeluaran operasional unit berhasil diperbarui.');
     }
 
     public function destroyPengeluaran(PengeluaranOperasionalUnit $pengeluaran): RedirectResponse
@@ -331,18 +288,7 @@ class KeuanganUnitController extends Controller
     {
         $this->pastikanAksesAdmin();
 
-        $data = $request->validate([
-            'tim_id' => ['required', 'exists:tim,id'],
-            'periode_bulan' => ['required', 'integer', 'between:1,12'],
-            'periode_tahun' => ['required', 'integer', 'min:2020', 'max:2035'],
-            'tanggal_kasbon' => ['required', 'date'],
-            'nama_personil' => ['required', 'string', 'max:150'],
-            'peran_kru' => ['required', Rule::in(array_keys(KasbonPersonil::peranKru()))],
-            'jenis_potongan' => ['nullable', Rule::in(array_keys(KasbonPersonil::jenisPotongan()))],
-            'jumlah_kasbon' => ['required', 'numeric', 'min:1'],
-            'keterangan' => ['nullable', 'string', 'max:255'],
-            'status_lunas' => ['nullable', 'boolean'],
-        ]);
+        $data = $this->validasiKasbon($request);
 
         if (PenutupanPeriode::apakahTerkunci((int) $data['periode_bulan'], (int) $data['periode_tahun'], (int) $data['tim_id'])) {
             return back()->withInput()->with('galat', "Periode pembukuan bulan {$data['periode_bulan']}/{$data['periode_tahun']} telah ditutup (closing). Kasbon yang telah ada tetap terhitung dalam pembukuan, namun penambahan kasbon baru dilarang karena periode sudah ditutup.");
@@ -368,11 +314,7 @@ class KeuanganUnitController extends Controller
             "{$kasbon->nama_personil} ({$kasbon->peran_kru}): Rp " . number_format($kasbon->jumlah_kasbon, 0, ',', '.')
         );
 
-        return redirect()->route('keuangan.index', [
-            'tim_id' => $data['tim_id'],
-            'bulan' => $data['periode_bulan'],
-            'tahun' => $data['periode_tahun'],
-        ])->with('sukses', 'Kasbon personil berhasil dicatat.');
+        return $this->redirectKeuangan((int) $data['tim_id'], (int) $data['periode_bulan'], (int) $data['periode_tahun'], 'Kasbon personil berhasil dicatat.');
     }
 
     public function editKasbon(KasbonPersonil $kasbon): View|RedirectResponse
@@ -380,11 +322,7 @@ class KeuanganUnitController extends Controller
         $this->pastikanAksesAdmin();
 
         if (PenutupanPeriode::apakahTerkunci($kasbon->periode_bulan, $kasbon->periode_tahun, $kasbon->tim_id)) {
-            return redirect()->route('keuangan.index', [
-                'tim_id' => $kasbon->tim_id,
-                'bulan' => $kasbon->periode_bulan,
-                'tahun' => $kasbon->periode_tahun,
-            ])->with('galat', 'Kasbon ini berada pada periode pembukuan yang telah ditutup. Silakan buka kembali periode untuk mengubah data.');
+            return $this->redirectKeuangan($kasbon->tim_id, $kasbon->periode_bulan, $kasbon->periode_tahun, 'Kasbon ini berada pada periode pembukuan yang telah ditutup. Silakan buka kembali periode untuk mengubah data.', 'galat');
         }
 
         $daftarTim = Tim::where('status_tim', 'aktif')->with('drone')->orderBy('nama_tim')->get();
@@ -402,18 +340,7 @@ class KeuanganUnitController extends Controller
     {
         $this->pastikanAksesAdmin();
 
-        $data = $request->validate([
-            'tim_id' => ['required', 'exists:tim,id'],
-            'periode_bulan' => ['required', 'integer', 'between:1,12'],
-            'periode_tahun' => ['required', 'integer', 'min:2020', 'max:2035'],
-            'tanggal_kasbon' => ['required', 'date'],
-            'nama_personil' => ['required', 'string', 'max:150'],
-            'peran_kru' => ['required', Rule::in(array_keys(KasbonPersonil::peranKru()))],
-            'jenis_potongan' => ['nullable', Rule::in(array_keys(KasbonPersonil::jenisPotongan()))],
-            'jumlah_kasbon' => ['required', 'numeric', 'min:1'],
-            'keterangan' => ['nullable', 'string', 'max:255'],
-            'status_lunas' => ['nullable', 'boolean'],
-        ]);
+        $data = $this->validasiKasbon($request);
 
         if (PenutupanPeriode::apakahTerkunci($kasbon->periode_bulan, $kasbon->periode_tahun, $kasbon->tim_id) ||
             PenutupanPeriode::apakahTerkunci((int) $data['periode_bulan'], (int) $data['periode_tahun'], (int) $data['tim_id'])) {
@@ -439,11 +366,7 @@ class KeuanganUnitController extends Controller
             "{$kasbon->nama_personil}: Rp " . number_format($kasbon->jumlah_kasbon, 0, ',', '.')
         );
 
-        return redirect()->route('keuangan.index', [
-            'tim_id' => $data['tim_id'],
-            'bulan' => $data['periode_bulan'],
-            'tahun' => $data['periode_tahun'],
-        ])->with('sukses', 'Kasbon personil berhasil diperbarui.');
+        return $this->redirectKeuangan((int) $data['tim_id'], (int) $data['periode_bulan'], (int) $data['periode_tahun'], 'Kasbon personil berhasil diperbarui.');
     }
 
     public function toggleLunasKasbon(KasbonPersonil $kasbon): RedirectResponse
@@ -698,6 +621,52 @@ class KeuanganUnitController extends Controller
         ]);
 
         return $ringkas;
+    }
+
+    private function validasiKasbon(Request $request): array
+    {
+        return $request->validate([
+            'tim_id' => ['required', 'exists:tim,id'],
+            'periode_bulan' => ['required', 'integer', 'between:1,12'],
+            'periode_tahun' => ['required', 'integer', 'min:2020', 'max:2035'],
+            'tanggal_kasbon' => ['required', 'date'],
+            'nama_personil' => ['required', 'string', 'max:150'],
+            'peran_kru' => ['required', Rule::in(array_keys(KasbonPersonil::peranKru()))],
+            'jenis_potongan' => ['nullable', Rule::in(array_keys(KasbonPersonil::jenisPotongan()))],
+            'jumlah_kasbon' => ['required', 'numeric', 'min:1'],
+            'keterangan' => ['nullable', 'string', 'max:255'],
+            'status_lunas' => ['nullable', 'boolean'],
+        ]);
+    }
+
+    private function bangunPayloadPengeluaran(array $data, array $payloadKantin, ?string $path): array
+    {
+        return [
+            'tim_id' => $data['tim_id'],
+            'periode_bulan' => $data['periode_bulan'],
+            'periode_tahun' => $data['periode_tahun'],
+            'tanggal_transaksi' => $data['tanggal_transaksi'],
+            'kategori_biaya' => $data['kategori_biaya'],
+            'keterangan' => $data['keterangan'],
+            'nominal' => $data['nominal'],
+            'nomor_bukti_pi' => $data['nomor_bukti_pi'] ?? null,
+            'nama_vendor' => $data['nama_vendor'] ?? null,
+            'bank_vendor' => $data['bank_vendor'] ?? null,
+            'no_rekening_vendor' => $data['no_rekening_vendor'] ?? null,
+            'atas_nama_vendor' => $data['atas_nama_vendor'] ?? null,
+            'mode_pembebanan_kantin' => $payloadKantin['mode'],
+            'target_personil_kantin' => $payloadKantin['target'],
+            'lampiran_nota' => $path,
+        ];
+    }
+
+    private function redirectKeuangan(int $timId, int $bulan, int $tahun, string $pesan, string $tipe = 'sukses'): RedirectResponse
+    {
+        return redirect()->route('keuangan.index', [
+            'tim_id' => $timId,
+            'bulan' => $bulan,
+            'tahun' => $tahun,
+        ])->with($tipe, $pesan);
     }
 
     private function validasiPengeluaran(Request $request): array

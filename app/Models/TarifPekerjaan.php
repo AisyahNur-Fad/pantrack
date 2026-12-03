@@ -74,4 +74,36 @@ class TarifPekerjaan extends Model
             ->when($sampai, fn ($q) => $q->whereDate('tanggal_spk', '<=', $sampai))
             ->exists();
     }
+
+    /** Ambil tarif aktif jenis pekerjaan pada tanggal tertentu, fallback ke tarif terbaru bila belum ada yang beririsan. */
+    public static function tarifAktifUntuk(?int $jenisPekerjaanId, string $tanggal): ?float
+    {
+        if (! $jenisPekerjaanId) {
+            return null;
+        }
+
+        $tarif = self::where('jenis_pekerjaan_id', $jenisPekerjaanId)
+            ->where('berlaku_mulai', '<=', $tanggal)
+            ->where(fn ($q) => $q->whereNull('berlaku_sampai')->orWhere('berlaku_sampai', '>=', $tanggal))
+            ->latest('berlaku_mulai')
+            ->value('nilai_tarif');
+
+        if ($tarif === null) {
+            $tarif = self::where('jenis_pekerjaan_id', $jenisPekerjaanId)
+                ->latest('berlaku_mulai')
+                ->value('nilai_tarif');
+        }
+
+        return $tarif !== null ? (float) $tarif : null;
+    }
+
+    /** Ambil tarif add-on Jasa Mapping pada tanggal tertentu (default Rp 30.000/Ha). */
+    public static function tarifMappingAktif(string $tanggal): float
+    {
+        $mapping = JenisPekerjaan::where('tipe', JenisPekerjaan::TIPE_ADDON)
+            ->orWhere('kode_pekerjaan', 'SRV-MAPPING')
+            ->first();
+
+        return $mapping ? (self::tarifAktifUntuk($mapping->id, $tanggal) ?? 30000.0) : 30000.0;
+    }
 }
