@@ -82,18 +82,18 @@
                 <div class="tautan-cepat-item__ikon"><i class="bi bi-wallet2"></i></div>
                 <span class="tautan-cepat-item__label">Keuangan</span>
             </a>
-            <a href="{{ route('ekspor.index') }}" class="tautan-cepat-item tautan-cepat-item--hijau" title="Ekspor 7-Sheet">
-                <div class="tautan-cepat-item__ikon"><i class="bi bi-file-earmark-excel"></i></div>
-                <span class="tautan-cepat-item__label">Ekspor</span>
+            <a href="{{ route('ekspor.index') }}" class="tautan-cepat-item tautan-cepat-item--hijau" title="Laporan Operasional">
+                <div class="tautan-cepat-item__ikon"><i class="bi bi-file-earmark-bar-graph"></i></div>
+                <span class="tautan-cepat-item__label">Laporan</span>
             </a>
             <a href="{{ route('master.drone.index') }}" class="tautan-cepat-item tautan-cepat-item--ungu" title="Master Drone">
                 <div class="tautan-cepat-item__ikon"><i class="bi bi-cpu"></i></div>
                 <span class="tautan-cepat-item__label">Drone</span>
             </a>
         @else
-            <a href="{{ route('ekspor.index') }}" class="tautan-cepat-item tautan-cepat-item--hijau" title="Ekspor Laporan">
-                <div class="tautan-cepat-item__ikon"><i class="bi bi-file-earmark-excel"></i></div>
-                <span class="tautan-cepat-item__label">Excel BAP</span>
+            <a href="{{ route('ekspor.index') }}" class="tautan-cepat-item tautan-cepat-item--hijau" title="Laporan Operasional">
+                <div class="tautan-cepat-item__ikon"><i class="bi bi-file-earmark-bar-graph"></i></div>
+                <span class="tautan-cepat-item__label">Laporan</span>
             </a>
             <a href="{{ route('keuangan.index') }}" class="tautan-cepat-item tautan-cepat-item--biru" title="Laporan Keuangan Unit">
                 <div class="tautan-cepat-item__ikon"><i class="bi bi-cash-stack"></i></div>

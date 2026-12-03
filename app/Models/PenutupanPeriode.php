@@ -31,6 +31,10 @@ class PenutupanPeriode extends Model
         'waktu_buka',
         'alasan_buka',
         'catatan',
+        'hutang_modal_awal',
+        'bayar_hutang_modal',
+        'hutang_modal_akhir',
+        'catatan_rollover',
     ];
 
     protected function casts(): array
@@ -40,6 +44,9 @@ class PenutupanPeriode extends Model
             'waktu_buka' => 'datetime',
             'periode_bulan' => 'integer',
             'periode_tahun' => 'integer',
+            'hutang_modal_awal' => 'decimal:2',
+            'bayar_hutang_modal' => 'decimal:2',
+            'hutang_modal_akhir' => 'decimal:2',
         ];
     }
 

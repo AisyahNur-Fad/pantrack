@@ -56,17 +56,27 @@ class DataDummyOperasionalRealistisTest extends TestCase
         $this->assertEquals('Heru Prasetiyo', $pilot951->nama_anggota);
         $this->assertEquals('Santo', $coPilot951->nama_anggota);
 
-        // Tim Drone 701 (Pilot Budi Santoso, Co-Pilot Rahmat, Distrik DSK)
+        // Tim Drone 701 (Pilot riil Agustus 2026: Pranoto, Distrik DSK)
         $drone701 = Drone::where('nomor_drone', '701')->firstOrFail();
         $tim701 = Tim::where('drone_id', $drone701->id)->with(['kepalaTim', 'anggota', 'distrik'])->firstOrFail();
         $this->assertStringContainsString('DSK', $tim701->distrik->nama_distrik);
 
         $pilot701 = $tim701->anggota->firstWhere('jabatan_tim', AnggotaTim::PILOT);
-        $coPilot701 = $tim701->anggota->firstWhere('jabatan_tim', AnggotaTim::CO_PILOT);
         $this->assertNotNull($pilot701);
-        $this->assertNotNull($coPilot701);
-        $this->assertEquals('Budi Santoso', $pilot701->nama_anggota);
-        $this->assertEquals('Rahmat', $coPilot701->nama_anggota);
+
+        $realAgustusAktif = LaporanRealisasi::where('periode_bulan', 8)
+            ->where('periode_tahun', 2026)
+            ->where('nomor_laporan', 'like', 'REAL/AGT2026/%')
+            ->exists();
+
+        if ($realAgustusAktif) {
+            $this->assertEquals('Pranoto', $pilot701->nama_anggota);
+        } else {
+            $coPilot701 = $tim701->anggota->firstWhere('jabatan_tim', AnggotaTim::CO_PILOT);
+            $this->assertNotNull($coPilot701);
+            $this->assertEquals('Budi Santoso', $pilot701->nama_anggota);
+            $this->assertEquals('Rahmat', $coPilot701->nama_anggota);
+        }
     }
 
     public function test_laporan_realisasi_drone_951_sesuai_teks_wa_lapangan(): void
@@ -112,25 +122,42 @@ class DataDummyOperasionalRealistisTest extends TestCase
 
     public function test_laporan_realisasi_drone_701_sesuai_rekap_bap_excel(): void
     {
-        $lap701 = LaporanRealisasi::where('nomor_laporan', 'REAL/DSK/2026/08/701')
+        $drone701 = Drone::where('nomor_drone', '701')->firstOrFail();
+        $tim701 = Tim::where('drone_id', $drone701->id)->firstOrFail();
+
+        $laporan701List = LaporanRealisasi::where('tim_id', $tim701->id)
+            ->where('periode_bulan', 8)
+            ->where('periode_tahun', 2026)
             ->with(['detail', 'tim'])
-            ->firstOrFail();
+            ->get();
 
-        $this->assertEquals('Budi Santoso', $lap701->nama_pilot);
-        $this->assertEquals('Rahmat', $lap701->nama_copilot);
-        $this->assertEquals('Shobirin, Samsul', $lap701->nama_helper);
-        $this->assertCount(2, $lap701->daftar_helper);
+        $this->assertNotEmpty($laporan701List);
+        $lapPertama = $laporan701List->first();
 
+        $realAgustusAktif = $laporan701List->contains(fn ($l) => str_starts_with((string) $l->nomor_laporan, 'REAL/AGT2026/'));
+        if ($realAgustusAktif) {
+            $this->assertEquals('Pranoto', $lapPertama->nama_pilot);
+            $this->assertNull($lapPertama->nama_copilot);
+            $this->assertEquals('Diego, Heru', $lapPertama->nama_helper);
+            $this->assertCount(2, $lapPertama->daftar_helper);
+        } else {
+            $this->assertEquals('Budi Santoso', $lapPertama->nama_pilot);
+            $this->assertEquals('Rahmat', $lapPertama->nama_copilot);
+            $this->assertEquals('Shobirin, Samsul', $lapPertama->nama_helper);
+            $this->assertCount(2, $lapPertama->daftar_helper);
+        }
+
+        $semuaDetail = $laporan701List->flatMap->detail;
         // Verifikasi 12 pengerjaan petak
-        $this->assertCount(12, $lap701->detail);
+        $this->assertCount(12, $semuaDetail);
 
-        // Total Luasan 248.00 Ha
-        $totalLuas = $lap701->detail->sum('luas_realisasi_ha');
-        $this->assertEquals(248.00, (float) $totalLuas);
+        // Total Luasan Realisasi 248.00 Ha
+        $totalLuas = $semuaDetail->sum('luas_realisasi_ha');
+        $this->assertEquals(248.00, round((float) $totalLuas, 2));
 
-        // Total Nilai Pekerjaan (248.00 Ha * Rp 340.000 / Ha = Rp 84.320.000 tarif per Ha atau sesuai SPK)
-        $totalNilai = $lap701->detail->sum(fn ($d) => (float) $d->luas_realisasi_ha * (float) $d->tarif_per_ha);
-        $this->assertEquals(84320000.00, $totalNilai);
+        // Total Nilai Pekerjaan Realisasi (248.00 Ha * Rp 340.000 / Ha = Rp 84.320.000)
+        $totalNilai = $semuaDetail->sum(fn ($d) => (float) $d->luas_realisasi_ha * (float) $d->tarif_per_ha);
+        $this->assertEquals(84320000.00, round((float) $totalNilai, 2));
     }
 
     public function test_transaksi_bbm_unit_951_sesuai_catatan_lapangan(): void

@@ -15,6 +15,9 @@ class Spk extends Model
     public const SELESAI = 'selesai';
     public const DITOLAK = 'ditolak';
 
+    public const JENIS_RESMI = 'resmi';
+    public const JENIS_SEMENTARA = 'sementara';
+
     protected $table = 'spk';
 
     protected $fillable = [
@@ -29,6 +32,7 @@ class Spk extends Model
         'disetujui_oleh',
         'tanggal_persetujuan',
         'status_spk',
+        'jenis_spk',
         'catatan_perbaikan',
         'berkas_spk',
         'keterangan',
@@ -45,11 +49,18 @@ class Spk extends Model
     public static function statusSpk(): array
     {
         return [
+            self::DISETUJUI => 'Aktif',
+            self::SELESAI => 'Selesai',
             self::MENUNGGU_PERSETUJUAN => 'Menunggu persetujuan',
             self::PERLU_PERBAIKAN => 'Perlu perbaikan',
-            self::DISETUJUI => 'Disetujui',
-            self::SELESAI => 'Selesai',
             self::DITOLAK => 'Ditolak',
+        ];
+    }
+
+    public static function jenisSpk(): array
+    {
+        return [
+            self::JENIS_RESMI => 'SPK Resmi (Wajib Terbit Sebelum Pekerjaan)',
         ];
     }
 

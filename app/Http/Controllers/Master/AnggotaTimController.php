@@ -67,6 +67,8 @@ class AnggotaTimController extends MasterDataController
                 AnggotaTim::PILOT => 'info', AnggotaTim::CO_PILOT => 'info', AnggotaTim::HELPER => 'netral', AnggotaTim::ANGGOTA_LAIN => 'netral',
             ]],
             ['label' => 'Akun', 'key' => 'pengguna.nama_pengguna'],
+            ['label' => 'Bank', 'key' => 'nama_bank'],
+            ['label' => 'No. Rekening', 'key' => 'no_rekening'],
             ['label' => 'Mulai', 'key' => 'tanggal_mulai', 'tipe' => 'tanggal'],
             ['label' => 'Selesai', 'key' => 'tanggal_selesai', 'tipe' => 'tanggal'],
         ];
@@ -83,6 +85,9 @@ class AnggotaTimController extends MasterDataController
                 'bantuan' => 'Isi hanya bila anggota memiliki akun PANTRACK. Helper boleh tanpa akun.',
             ],
             ['name' => 'nama_anggota', 'label' => 'Nama anggota', 'tipe' => 'teks', 'bantuan' => 'Wajib diisi bila tidak memilih akun pengguna.'],
+            ['name' => 'nama_bank', 'label' => 'Nama Bank (Opsional)', 'tipe' => 'teks', 'bantuan' => 'Diisi untuk direktori rekening gaji Helper/Co-Pilot tanpa akun.'],
+            ['name' => 'no_rekening', 'label' => 'Nomor Rekening Bank (Opsional)', 'tipe' => 'teks'],
+            ['name' => 'atas_nama_rekening', 'label' => 'Atas Nama Rekening (Opsional)', 'tipe' => 'teks'],
             ['name' => 'tanggal_mulai', 'label' => 'Tanggal mulai penugasan', 'tipe' => 'tanggal'],
             ['name' => 'tanggal_selesai', 'label' => 'Tanggal selesai penugasan', 'tipe' => 'tanggal'],
         ];
@@ -95,6 +100,9 @@ class AnggotaTimController extends MasterDataController
             'jabatan_tim' => ['required', Rule::in(array_keys(AnggotaTim::jabatanTim()))],
             'pengguna_id' => ['nullable', 'exists:pengguna,id'],
             'nama_anggota' => ['required_without:pengguna_id', 'nullable', 'string', 'max:150'],
+            'nama_bank' => ['nullable', 'string', 'max:80'],
+            'no_rekening' => ['nullable', 'string', 'max:60'],
+            'atas_nama_rekening' => ['nullable', 'string', 'max:120'],
             'tanggal_mulai' => ['nullable', 'date'],
             'tanggal_selesai' => ['nullable', 'date', 'after_or_equal:tanggal_mulai'],
         ];

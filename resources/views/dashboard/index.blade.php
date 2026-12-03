@@ -69,14 +69,14 @@
         @if (!$pengguna->adalahPekerjaLapangan())
             <div class="banner-tujuan">
                 <div class="banner-tujuan__kiri">
-                    <div class="banner-tujuan__ikon"><i class="bi bi-file-earmark-spreadsheet"></i></div>
+                    <div class="banner-tujuan__ikon"><i class="bi bi-file-earmark-bar-graph"></i></div>
                     <div>
-                        <div class="banner-tujuan__judul">Ekspor Laporan Resmi 7-Sheet & Berita Acara</div>
-                        <div class="banner-tujuan__sub">Rekapitulasi otomatis mencakup Realisasi, BBM, Jam Terbang Drone, Slip Gaji Kru, dan BAP Resmi.</div>
+                        <div class="banner-tujuan__judul">Laporan Operasional Unit Drone</div>
+                        <div class="banner-tujuan__sub">Rekapitulasi operasional dan finansial per unit drone mencakup realisasi kerja, BBM, kas operasional, slip gaji kru, dan BAP resmi.</div>
                     </div>
                 </div>
                 <a href="{{ route('ekspor.index') }}" class="banner-tujuan__tombol">
-                    <span>Ekspor Sekarang</span>
+                    <span>Buka Laporan</span>
                     <i class="bi bi-arrow-right"></i>
                 </a>
             </div>

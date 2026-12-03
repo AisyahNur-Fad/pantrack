@@ -119,6 +119,27 @@
                                    placeholder="Contoh: 081234567890">
                         </x-field>
 
+                        <x-field label="Nama Bank (Opsional)" for="nama_bank" bantuan="Digunakan Finance sebagai tujuan transfer gaji/premi.">
+                            <input type="text" id="nama_bank" name="nama_bank"
+                                   value="{{ old('nama_bank', $pengguna->nama_bank) }}"
+                                   class="masukan @error('nama_bank') masukan--error @enderror"
+                                   placeholder="Contoh: BRI / Mandiri / BCA">
+                        </x-field>
+
+                        <x-field label="Nomor Rekening" for="no_rekening">
+                            <input type="text" id="no_rekening" name="no_rekening"
+                                   value="{{ old('no_rekening', $pengguna->no_rekening) }}"
+                                   class="masukan @error('no_rekening') masukan--error @enderror"
+                                   placeholder="Contoh: 1234567890">
+                        </x-field>
+
+                        <x-field label="Atas Nama Rekening" for="atas_nama_rekening">
+                            <input type="text" id="atas_nama_rekening" name="atas_nama_rekening"
+                                   value="{{ old('atas_nama_rekening', $pengguna->atas_nama_rekening) }}"
+                                   class="masukan @error('atas_nama_rekening') masukan--error @enderror"
+                                   placeholder="Nama sesuai buku tabungan">
+                        </x-field>
+
                         <div class="bilah-aksi">
                             <button type="submit" class="tombol tombol--utama">
                                 <i class="bi bi-check2-circle"></i> Simpan Perubahan Profil

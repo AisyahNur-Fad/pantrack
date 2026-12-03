@@ -24,10 +24,10 @@ use Illuminate\View\View;
  * Pengelolaan Surat Perintah Kerja (SPK) (FR-04, FR-05, FR-06, FR-07).
  *
  * Aturan penting:
- *  - Kepala Lapangan harus dan wajib membuatkan SPK sebelum pekerja mengerjakan laporan realisasi.
+ *  - SPK diterbitkan secara resmi oleh klien/perusahaan pemberi kerja dan telah disetujui atasan/klien sebelum diterima.
+ *  - Kepala Lapangan mencatatkan (entry) dokumen SPK resmi ke dalam sistem.
+ *  - SPK yang dicatatkan Kepala Lapangan langsung berstatus aktif (disetujui) sehingga siap dikerjakan tim pekerja/pilot.
  *  - Target luas SPK tersimpan pada `detail_spk` dan tidak pernah disamakan dengan luas realisasi (BR-05).
- *  - SPK yang diterbitkan Kepala Lapangan langsung berstatus disetujui sehingga siap dikerjakan pekerja.
- *  - Pekerja lapangan melihat SPK yang telah diterbitkan untuk diinput realisasinya.
  */
 class SpkController extends Controller
 {
@@ -114,6 +114,7 @@ class SpkController extends Controller
             ],
             'tim_id' => ['nullable', 'exists:tim,id'],
             'jenis_pekerjaan_id' => ['nullable', 'exists:jenis_pekerjaan,id'],
+            'jenis_spk' => ['nullable', Rule::in([Spk::JENIS_RESMI])],
             'berkas_spk' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
             'keterangan' => ['nullable', 'string', 'max:1000'],
             'petak' => ['required', 'array', 'min:1'],
@@ -179,8 +180,9 @@ class SpkController extends Controller
                 'jenis_pekerjaan_id' => $data['jenis_pekerjaan_id'] ?? null,
                 'diinput_oleh' => $pengguna->id,
                 'disetujui_oleh' => null,
-                'tanggal_persetujuan' => null,
-                'status_spk' => Spk::MENUNGGU_PERSETUJUAN,
+                'tanggal_persetujuan' => now(),
+                'status_spk' => Spk::DISETUJUI,
+                'jenis_spk' => Spk::JENIS_RESMI,
                 'berkas_spk' => $berkasPath,
                 'keterangan' => $data['keterangan'] ?? null,
             ]);
@@ -223,9 +225,9 @@ class SpkController extends Controller
             }
         });
 
-        $this->aktivitas->catat('Mengajukan SPK', $spk, "Nomor SPK: {$spk->nomor_spk}");
+        $this->aktivitas->catat('Mencatat SPK Baru', $spk, "Nomor SPK: {$spk->nomor_spk}");
 
-        return redirect()->route('spk.show', $spk)->with('sukses', "SPK {$spk->nomor_spk} berhasil diajukan dan menunggu konfirmasi/penilaian Admin.");
+        return redirect()->route('spk.show', $spk)->with('sukses', "SPK {$spk->nomor_spk} berhasil dicatat dan aktif untuk dikerjakan tim lapangan.");
     }
 
     public function show(Spk $spk): View
@@ -317,6 +319,7 @@ class SpkController extends Controller
             ],
             'tim_id' => ['nullable', 'exists:tim,id'],
             'jenis_pekerjaan_id' => ['nullable', 'exists:jenis_pekerjaan,id'],
+            'jenis_spk' => ['nullable', Rule::in([Spk::JENIS_RESMI])],
             'berkas_spk' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
             'keterangan' => ['nullable', 'string', 'max:1000'],
             'petak' => ['required', 'array', 'min:1'],
@@ -378,6 +381,7 @@ class SpkController extends Controller
                 'distrik_id' => $data['distrik_id'],
                 'tim_id' => $data['tim_id'] ?? null,
                 'jenis_pekerjaan_id' => $data['jenis_pekerjaan_id'] ?? null,
+                'jenis_spk' => Spk::JENIS_RESMI,
                 'keterangan' => $data['keterangan'] ?? null,
             ]);
 
@@ -461,7 +465,7 @@ class SpkController extends Controller
         }
 
         if ($spk->status_spk !== Spk::DISETUJUI) {
-            return back()->withErrors(['error' => 'Hanya SPK yang sedang berstatus disetujui yang dapat diselesaikan.']);
+            return back()->withErrors(['error' => 'Hanya SPK yang sedang aktif yang dapat diselesaikan.']);
         }
 
         $spk->update([
@@ -473,45 +477,42 @@ class SpkController extends Controller
         return back()->with('sukses', "SPK {$spk->nomor_spk} telah ditandai selesai dan ditutup dari antrian pengerjaan.");
     }
 
-    /**
-     * Konfirmasi dan penilaian SPK oleh Admin atau Atasan (FR-05).
-     */
-    public function verifikasi(Request $request, Spk $spk): RedirectResponse
+    /** Mengesahkan SPK Sementara/Buffer menjadi SPK Resmi Klien dan memperbarui nomor/luas target SPK. */
+    public function sahkanResmi(Request $request, Spk $spk): RedirectResponse
     {
         $pengguna = Auth::user();
-        if (! $pengguna->adalahAdmin() && ! $pengguna->adalahAtasan()) {
-            abort(403, 'Hanya Admin atau Atasan yang berhak mengonfirmasi dan menilai SPK.');
+        if (! $pengguna->adalahKepalaLapangan() && ! $pengguna->adalahAdmin()) {
+            abort(403, 'Hanya Kepala Lapangan atau Admin yang berhak mengesahkan SPK sementara menjadi SPK resmi.');
         }
 
         $data = $request->validate([
-            'tindakan' => ['required', 'in:setujui,perbaikan,tolak'],
-            'catatan' => ['nullable', 'string', 'max:1000'],
+            'nomor_spk' => ['required', 'string', 'max:100', 'unique:spk,nomor_spk,' . $spk->id],
+            'tanggal_spk' => ['nullable', 'date'],
+            'detail_luas' => ['nullable', 'array'],
+            'detail_luas.*' => ['nullable', 'numeric', 'min:0.01'],
         ]);
 
-        $statusBaru = match ($data['tindakan']) {
-            'setujui' => Spk::DISETUJUI,
-            'perbaikan' => Spk::PERLU_PERBAIKAN,
-            'tolak' => Spk::DITOLAK,
-        };
+        DB::transaction(function () use ($data, $spk) {
+            $spk->update([
+                'nomor_spk' => $data['nomor_spk'],
+                'tanggal_spk' => $data['tanggal_spk'] ?? $spk->tanggal_spk,
+                'jenis_spk' => Spk::JENIS_RESMI,
+            ]);
 
-        if ($statusBaru === Spk::PERLU_PERBAIKAN && empty(trim((string) $data['catatan']))) {
-            return back()->withErrors(['catatan' => 'Catatan perbaikan wajib diisi ketika meminta perbaikan.']);
-        }
+            if (! empty($data['detail_luas']) && is_array($data['detail_luas'])) {
+                foreach ($data['detail_luas'] as $detailId => $luasBaru) {
+                    if ($luasBaru !== null && $luasBaru !== '') {
+                        DetailSpk::where('spk_id', $spk->id)
+                            ->where('id', (int) $detailId)
+                            ->update(['luas_target_ha' => (float) $luasBaru]);
+                    }
+                }
+            }
+        });
 
-        $spk->update([
-            'status_spk' => $statusBaru,
-            'disetujui_oleh' => $pengguna->id,
-            'tanggal_persetujuan' => now(),
-            'catatan_perbaikan' => $data['catatan'] ?? null,
-        ]);
+        $this->aktivitas->catat('Mengesahkan SPK Resmi', $spk, "Nomor SPK Resmi: {$spk->nomor_spk}");
 
-        $this->aktivitas->catat(
-            "Verifikasi SPK: {$statusBaru}",
-            $spk,
-            "Tindakan oleh {$pengguna->nama_lengkap}. Catatan: ".($data['catatan'] ?? '-')
-        );
-
-        return back()->with('sukses', "Status SPK berhasil diperbarui menjadi {$statusBaru}.");
+        return back()->with('sukses', "SPK telah disahkan menjadi SPK Resmi ({$spk->nomor_spk}) dan siap ditagihkan pada ekspor laporan.");
     }
 
     public function unduhBerkas(Spk $spk): \Symfony\Component\HttpFoundation\BinaryFileResponse

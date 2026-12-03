@@ -79,6 +79,7 @@ class PenggunaController extends MasterDataController
             ]],
             ['label' => 'Email', 'key' => 'email'],
             ['label' => 'Telepon', 'key' => 'nomor_telepon'],
+            ['label' => 'No. Rekening', 'key' => 'no_rekening'],
             ['label' => 'Status', 'key' => 'aktif', 'tipe' => 'bool'],
         ];
     }
@@ -91,6 +92,9 @@ class PenggunaController extends MasterDataController
             ['name' => 'peran_id', 'label' => 'Peran', 'tipe' => 'pilih', 'wajib' => true, 'options' => fn () => $this->opsiPeran()],
             ['name' => 'email', 'label' => 'Email', 'tipe' => 'email'],
             ['name' => 'nomor_telepon', 'label' => 'Nomor telepon', 'tipe' => 'telepon', 'bantuan' => 'Angka saja, tanpa spasi atau tanda baca.'],
+            ['name' => 'nama_bank', 'label' => 'Nama Bank (Opsional)', 'tipe' => 'teks', 'bantuan' => 'Contoh: BRI / Mandiri / BCA untuk transfer gaji & premi.'],
+            ['name' => 'no_rekening', 'label' => 'Nomor Rekening Bank (Opsional)', 'tipe' => 'teks'],
+            ['name' => 'atas_nama_rekening', 'label' => 'Nama Pemilik Rekening (Opsional)', 'tipe' => 'teks'],
             ['name' => 'aktif', 'label' => 'Akun aktif', 'tipe' => 'centang', 'default' => true],
             ['name' => 'kata_sandi', 'label' => 'Kata sandi', 'tipe' => 'password', 'bantuan' => 'Minimal 8 karakter, kombinasi huruf dan angka. Kosongkan saat mengubah jika tidak ingin mengganti.'],
             ['name' => 'kata_sandi_confirmation', 'label' => 'Ulangi kata sandi', 'tipe' => 'password'],
@@ -105,6 +109,9 @@ class PenggunaController extends MasterDataController
             'peran_id' => ['required', 'exists:peran,id'],
             'email' => ['nullable', 'email', 'max:150', Rule::unique('pengguna', 'email')->ignore($record?->id)],
             'nomor_telepon' => ['nullable', 'regex:/^[0-9]+$/', 'min:8', 'max:20'],
+            'nama_bank' => ['nullable', 'string', 'max:80'],
+            'no_rekening' => ['nullable', 'string', 'max:60'],
+            'atas_nama_rekening' => ['nullable', 'string', 'max:120'],
             'aktif' => ['required', 'boolean'],
             'kata_sandi' => [
                 $record ? 'nullable' : 'required',

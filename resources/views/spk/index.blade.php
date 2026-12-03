@@ -30,10 +30,8 @@
 
             <select name="status" class="masukan" data-kirim-otomatis aria-label="Status SPK">
                 <option value="">Semua Status</option>
-                <option value="menunggu_persetujuan" @selected($status === 'menunggu_persetujuan')>Menunggu Persetujuan</option>
-                <option value="perlu_perbaikan" @selected($status === 'perlu_perbaikan')>Perlu Perbaikan</option>
-                <option value="disetujui" @selected($status === 'disetujui')>Disetujui</option>
-                <option value="ditolak" @selected($status === 'ditolak')>Ditolak</option>
+                <option value="disetujui" @selected($status === 'disetujui')>Aktif</option>
+                <option value="selesai" @selected($status === 'selesai')>Selesai</option>
             </select>
 
             <select name="bulan" class="masukan" data-kirim-otomatis aria-label="Bulan">
@@ -89,13 +87,10 @@
                             <td>
                                 @php
                                     $warna = match ($spk->status_spk) {
-                                        'disetujui' => 'hijau',
-                                        'menunggu_persetujuan' => 'emas',
-                                        'perlu_perbaikan' => 'merah',
-                                        'ditolak' => 'abu',
-                                        default => 'abu',
+                                        'selesai' => 'biru',
+                                        default => 'hijau',
                                     };
-                                    $label = \App\Models\Spk::statusSpk()[$spk->status_spk] ?? $spk->status_spk;
+                                    $label = $spk->status_spk === 'selesai' ? 'Selesai' : 'Aktif';
                                 @endphp
                                 <x-lencana :warna="$warna" :teks="$label" />
                             </td>

@@ -53,7 +53,7 @@ class DroneController extends MasterDataController
 
     protected function pencarian(): array
     {
-        return ['nomor_drone', 'nama_drone', 'tipe_drone', 'catatan_perawatan', 'keterangan'];
+        return ['nomor_drone', 'nama_drone', 'nama_pemilik', 'tipe_drone', 'catatan_perawatan', 'keterangan'];
     }
 
     protected function urutan(): array
@@ -73,6 +73,7 @@ class DroneController extends MasterDataController
         return [
             ['label' => 'Nomor drone', 'key' => 'nomor_drone'],
             ['label' => 'Nama drone', 'key' => 'nama_drone'],
+            ['label' => 'Pemilik / Owner', 'key' => 'nama_pemilik'],
             ['label' => 'Tipe drone', 'key' => 'tipe_drone'],
             ['label' => 'Status operasional', 'key' => 'status_operasional', 'tipe' => 'status_drone', 'opsi' => Drone::statusOperasional(), 'badge' => self::WARNA_STATUS],
             ['label' => 'Penugasan (On Duty)', 'key' => 'lokasi_penugasan', 'tipe' => 'lokasi_drone'],
@@ -85,7 +86,8 @@ class DroneController extends MasterDataController
     {
         return [
             ['name' => 'nomor_drone', 'label' => 'Nomor drone', 'tipe' => 'teks', 'wajib' => true, 'bantuan' => 'Nomor unik unit drone (contoh: 601, 706, 903)'],
-            ['name' => 'nama_drone', 'label' => 'Nama drone', 'tipe' => 'teks', 'wajib' => true, 'bantuan' => 'Nama vendor / pemilik unit drone (contoh: PAB DL, ESJB, CSP)'],
+            ['name' => 'nama_drone', 'label' => 'Nama drone', 'tipe' => 'teks', 'wajib' => true, 'bantuan' => 'Nama vendor / penyedia unit drone (contoh: PAB DL, ESJB, CSP)'],
+            ['name' => 'nama_pemilik', 'label' => 'Pemilik / Owner Unit', 'tipe' => 'teks', 'wajib' => false, 'bantuan' => 'Nama pemilik unit untuk tanda tangan Cover & BAP (contoh: Wahyudi, Pak Eka, Pak Icuk).'],
             ['name' => 'tipe_drone', 'label' => 'Tipe drone', 'tipe' => 'teks', 'wajib' => true, 'bantuan' => 'Model unit armada (contoh: T70P, T50, T25P, T25, T20P, T55)'],
             ['name' => 'status_operasional', 'label' => 'Status operasional', 'tipe' => 'pilih', 'options' => Drone::statusOperasional(), 'wajib' => true, 'default' => Drone::STATUS_AKTIF],
             ['name' => 'catatan_perawatan', 'label' => 'Catatan Perawatan / Kendala Unit', 'tipe' => 'area', 'lebar' => 'penuh', 'bantuan' => 'Tuliskan rincian servis atau kendala unit jika status Perawatan atau Tidak Beroperasi (contoh: Ganti 2 propeller & kalibrasi kompas).'],
@@ -99,6 +101,7 @@ class DroneController extends MasterDataController
         return [
             'nomor_drone' => ['required', 'string', 'max:50', Rule::unique('drone', 'nomor_drone')->ignore($record?->id)],
             'nama_drone' => ['required', 'string', 'max:120'],
+            'nama_pemilik' => ['nullable', 'string', 'max:150'],
             'tipe_drone' => ['required', 'string', 'max:100'],
             'status_operasional' => ['required', Rule::in(array_keys(Drone::statusOperasional()))],
             'catatan_perawatan' => ['nullable', 'string', 'max:1000'],

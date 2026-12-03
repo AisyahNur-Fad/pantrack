@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\DetailRealisasi;
 use App\Models\Distrik;
 use App\Models\Drone;
 use App\Models\EksporLaporan;
+use App\Models\KasbonPersonil;
 use App\Models\LaporanRealisasi;
+use App\Models\PengeluaranOperasionalUnit;
 use App\Models\Tim;
+use App\Models\TransaksiBbm;
 use App\Services\EksporExcelService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,14 +37,35 @@ class EksporLaporanController extends Controller
         $tanggalSelesai = $request->input('tanggal_selesai');
         $tampilkanHarga = $request->boolean('tampilkan_harga', true);
 
-        // Riwayat ekspor sebelumnya
-        $riwayatEkspor = EksporLaporan::with('pengekspor')
-            ->latest('id')
-            ->paginate(10)
-            ->withQueryString();
+        // Ambil seluruh tim aktif yang terhubung dengan drone dan pilot
+        $daftarTim = Tim::with(['drone', 'kepalaTim', 'distrik'])
+            ->where('status_tim', 'aktif')
+            ->orderBy('nama_tim')
+            ->get();
 
-        // Jumlah laporan disetujui yang siap diekspor pada filter ini
-        $jumlahSiapEkspor = LaporanRealisasi::query()
+        // Laporan operasional dikhususkan per unit drone.
+        // Jika belum memilih tim, otomatis default ke unit aktif pertama agar halaman langsung siap.
+        if (! $timId && $daftarTim->isNotEmpty()) {
+            $timId = $daftarTim->first()->id;
+        }
+
+        $timTerpilih = $timId
+            ? ($daftarTim->firstWhere('id', $timId) ?? Tim::with(['drone', 'kepalaTim', 'distrik'])->find($timId))
+            : null;
+
+        if ($timTerpilih) {
+            $droneId = $timTerpilih->drone_id;
+            if (! $distrikId) {
+                $distrikId = $timTerpilih->distrik_id;
+            }
+        }
+
+        $distrikTerpilih = $distrikId ? Distrik::find($distrikId) : null;
+        $daftarDistrik = Distrik::where('aktif', true)->orderBy('nama_distrik')->get();
+        $daftarDrone = Drone::orderBy('nomor_drone')->get();
+
+        // Data laporan disetujui yang siap diekspor pada unit drone ini
+        $querySiapEkspor = LaporanRealisasi::query()
             ->where('status_laporan', LaporanRealisasi::DISETUJUI)
             ->when($tanggalMulai && $tanggalSelesai, function ($q) use ($tanggalMulai, $tanggalSelesai) {
                 $q->whereHas('detail', fn ($dq) => $dq->whereBetween('tanggal_pekerjaan', [$tanggalMulai, $tanggalSelesai]));
@@ -50,15 +75,45 @@ class EksporLaporanController extends Controller
             })
             ->when($distrikId, fn ($q) => $q->where('distrik_id', $distrikId))
             ->when($timId, fn ($q) => $q->where('tim_id', $timId))
-            ->when($droneId, fn ($q) => $q->whereHas('tim', fn ($timQ) => $timQ->where('drone_id', $droneId)))
-            ->count();
+            ->when($droneId, fn ($q) => $q->whereHas('tim', fn ($timQ) => $timQ->where('drone_id', $droneId)));
 
-        $daftarDistrik = Distrik::where('aktif', true)->orderBy('nama_distrik')->get();
-        $daftarTim = Tim::where('status_tim', 'aktif')->orderBy('nama_tim')->get();
-        $daftarDrone = Drone::orderBy('nomor_drone')->get();
+        $idLaporanSiapEkspor = (clone $querySiapEkspor)->pluck('id');
+        $jumlahSiapEkspor = $idLaporanSiapEkspor->count();
+        $totalLuasSiapEkspor = (float) DetailRealisasi::whereIn('laporan_realisasi_id', $idLaporanSiapEkspor)->sum('luas_realisasi_ha');
+
+        // Statistik pendukung unit drone bulan ini
+        $totalBbmLiter = 0.0;
+        $totalKasbon = 0.0;
+        $totalPengeluaranOps = 0.0;
+
+        if ($timTerpilih) {
+            $totalBbmLiter = (float) TransaksiBbm::where('tim_id', $timTerpilih->id)
+                ->whereMonth('tanggal_transaksi', $bulan)
+                ->whereYear('tanggal_transaksi', $tahun)
+                ->where('status_verifikasi', TransaksiBbm::TERVERIFIKASI)
+                ->where('jenis_transaksi', TransaksiBbm::PENGGUNAAN)
+                ->sum('jumlah_liter');
+
+            $totalKasbon = (float) KasbonPersonil::where('tim_id', $timTerpilih->id)
+                ->where('periode_bulan', $bulan)
+                ->where('periode_tahun', $tahun)
+                ->sum('jumlah_kasbon');
+
+            $totalPengeluaranOps = (float) PengeluaranOperasionalUnit::where('tim_id', $timTerpilih->id)
+                ->where('periode_bulan', $bulan)
+                ->where('periode_tahun', $tahun)
+                ->sum('nominal');
+        }
+
+        // Riwayat ekspor sebelumnya
+        $riwayatEkspor = EksporLaporan::with(['pengekspor', 'tim.drone', 'drone', 'distrik'])
+            ->latest('id')
+            ->paginate(10)
+            ->withQueryString();
 
         return view('ekspor.index', compact(
-            'riwayatEkspor', 'jumlahSiapEkspor', 'daftarDistrik', 'daftarTim', 'daftarDrone',
+            'riwayatEkspor', 'jumlahSiapEkspor', 'totalLuasSiapEkspor', 'totalBbmLiter', 'totalKasbon', 'totalPengeluaranOps',
+            'timTerpilih', 'distrikTerpilih', 'daftarDistrik', 'daftarTim', 'daftarDrone',
             'bulan', 'tahun', 'distrikId', 'timId', 'droneId', 'tanggalMulai', 'tanggalSelesai', 'tampilkanHarga'
         ));
     }
@@ -132,12 +187,13 @@ class EksporLaporanController extends Controller
             $hasil = $this->eksporService->buatPdfRekapitulasi(
                 (int) $ekspor->periode_bulan,
                 (int) $ekspor->periode_tahun,
-                null,
-                null,
-                $ekspor->tanggal_mulai,
-                $ekspor->tanggal_selesai,
+                $ekspor->distrik_id ? (int) $ekspor->distrik_id : null,
+                $ekspor->tim_id ? (int) $ekspor->tim_id : null,
+                $ekspor->tanggal_mulai?->toDateString(),
+                $ekspor->tanggal_selesai?->toDateString(),
                 (bool) ($ekspor->opsi_harga ?? true),
-                null
+                $ekspor->drone_id ? (int) $ekspor->drone_id : null,
+                false
             );
             $pathPdf = $hasil['path'];
         }

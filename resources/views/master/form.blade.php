@@ -69,4 +69,45 @@
             </div>
         </div>
     </form>
+
+    @if ($prefix === 'master.tim')
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                const skemaSelect = document.getElementById('f-skema_upah_helper');
+                const inputPremiHa = document.getElementById('f-premi_helper_per_ha');
+                const inputPremiSpray = document.getElementById('f-premi_helper_spraying_per_ha');
+                const inputPremiSpread = document.getElementById('f-premi_helper_spreading_per_ha');
+                const inputTarifHari = document.getElementById('f-tarif_helper_per_hari');
+                const inputTarifSpreadHari = document.getElementById('f-tarif_helper_spreading_per_hari');
+
+                if (!skemaSelect) return;
+
+                const grupBorongan = [inputPremiHa, inputPremiSpray, inputPremiSpread]
+                    .map(el => el ? el.closest('.form-grup') : null).filter(Boolean);
+                const grupHarian = [inputTarifHari, inputTarifSpreadHari]
+                    .map(el => el ? el.closest('.form-grup') : null).filter(Boolean);
+
+                function sesuaikanSkemaHelper() {
+                    const isHarian = skemaSelect.value === 'harian';
+                    grupBorongan.forEach(g => g.style.display = isHarian ? 'none' : '');
+                    grupHarian.forEach(g => g.style.display = isHarian ? '' : 'none');
+                }
+
+                skemaSelect.addEventListener('change', sesuaikanSkemaHelper);
+                sesuaikanSkemaHelper();
+
+                const splitSelect = document.getElementById('f-skema_profit_split');
+                const grupSplit = ['f-persen_split_owner', 'f-persen_split_pengelola', 'f-persen_split_kas_unit']
+                    .map(id => document.getElementById(id)?.closest('.form-grup')).filter(Boolean);
+                if (splitSelect) {
+                    const sesuaikanSplit = () => {
+                        const isCustom = splitSelect.value === 'custom';
+                        grupSplit.forEach(g => g.style.display = isCustom ? '' : 'none');
+                    };
+                    splitSelect.addEventListener('change', sesuaikanSplit);
+                    sesuaikanSplit();
+                }
+            });
+        </script>
+    @endif
 @endsection

@@ -5,7 +5,7 @@
 @section('konten')
     <x-halaman-kepala
         :judul="'SPK: ' . $spk->nomor_spk"
-        deskripsi="Rincian target operasional, daftar petak, dan riwayat persetujuan SPK."
+        deskripsi="Rincian target operasional, daftar petak, dan progres pengerjaan SPK."
         ikon="bi-file-earmark-text">
         <div class="flex-antara gap-2">
             <a href="{{ route('spk.index') }}" class="tombol tombol--garis">
@@ -32,15 +32,7 @@
         </div>
     </x-halaman-kepala>
 
-    @if ($spk->status_spk === 'perlu_perbaikan')
-        <div class="alert alert--bahaya mb-4">
-            <i class="bi bi-exclamation-triangle-fill"></i>
-            <div>
-                <strong>Catatan Perbaikan dari Kepala Lapangan:</strong>
-                <p class="mb-0">{{ $spk->catatan_perbaikan ?? 'Silakan lakukan revisi data sesuai arahan.' }}</p>
-            </div>
-        </div>
-    @endif
+
 
     <div class="grid-form mb-4">
         <div class="kartu">
@@ -110,36 +102,25 @@
         </div>
 
         <div class="kartu">
-            <h3 class="judul-sub mb-3">Status & Alur Persetujuan</h3>
+            <h3 class="judul-sub mb-3">Status Operasional & Progres</h3>
             <table class="tabel-info">
                 <tr>
                     <td class="teks-pudar" style="width: 35%">Status SPK</td>
                     <td>
                         @php
                             $warna = match ($spk->status_spk) {
-                                'disetujui' => 'hijau',
                                 'selesai' => 'biru',
-                                'menunggu_persetujuan' => 'emas',
-                                'perlu_perbaikan' => 'merah',
-                                'ditolak' => 'abu',
-                                default => 'abu',
+                                default => 'hijau',
                             };
-                            $label = \App\Models\Spk::statusSpk()[$spk->status_spk] ?? $spk->status_spk;
+                            $label = $spk->status_spk === 'selesai' ? 'Selesai' : 'Aktif';
                         @endphp
                         <x-lencana :warna="$warna" :teks="$label" />
+                        <x-lencana warna="hijau" teks="SPK Resmi (Wajib Sebelum Kerja)" />
                     </td>
                 </tr>
                 <tr>
-                    <td class="teks-pudar">Diinput Oleh</td>
+                    <td class="teks-pudar">Dicatat Oleh</td>
                     <td>{{ $spk->penginput?->nama_lengkap ?? '—' }} ({{ $spk->created_at->translatedFormat('d M Y, H:i') }})</td>
-                </tr>
-                <tr>
-                    <td class="teks-pudar">Penyetuju / Pemeriksa</td>
-                    <td>{{ $spk->penyetuju?->nama_lengkap ?? 'Belum disetujui' }}</td>
-                </tr>
-                <tr>
-                    <td class="teks-pudar">Waktu Persetujuan</td>
-                    <td>{{ $spk->tanggal_persetujuan ? $spk->tanggal_persetujuan->translatedFormat('d M Y, H:i') : '—' }}</td>
                 </tr>
                 <tr>
                     <td class="teks-pudar">Total Target Luas</td>
@@ -322,31 +303,4 @@
         </div>
     @endif
 
-    {{-- Formulir Konfirmasi & Penilaian SPK khusus Admin / Atasan --}}
-    @if ((auth()->user()->adalahAdmin() || auth()->user()->adalahAtasan()) && $spk->status_spk !== 'disetujui')
-        <div class="kartu">
-            <h3 class="judul-sub mb-2"><i class="bi bi-check2-circle teks-utama"></i> Konfirmasi & Penilaian SPK (Admin)</h3>
-            <p class="teks-pudar teks-kecil mb-3">Periksa kecocokan nomor SPK, daftar petak target yang dilaporkan Kepala Lapangan, kebutuhan mapping, dan estimasi anggaran operasional. Anda dapat mengonfirmasi/menyetujui, mengembalikan untuk perbaikan, atau menolak SPK ini.</p>
-
-            <form method="POST" action="{{ route('spk.verifikasi', $spk) }}" class="alur-vertikal">
-                @csrf
-
-                <x-field label="Catatan Pemeriksaan / Arahan Penilaian" for="catatan" bantuan="Wajib diisi bila meminta perbaikan atau menolak SPK.">
-                    <textarea id="catatan" name="catatan" rows="3" class="masukan" placeholder="Tuliskan catatan arahan jika ada penyesuaian target petak, anggaran, atau nomor SPK…">{{ old('catatan') }}</textarea>
-                </x-field>
-
-                <div class="bilah-aksi">
-                    <button type="submit" name="tindakan" value="setujui" class="tombol tombol--utama">
-                        <i class="bi bi-check-lg"></i> Setujui & Konfirmasi SPK
-                    </button>
-                    <button type="submit" name="tindakan" value="perbaikan" class="tombol tombol--garis">
-                        <i class="bi bi-arrow-counterclockwise"></i> Kembalikan untuk Perbaikan
-                    </button>
-                    <button type="submit" name="tindakan" value="tolak" class="tombol tombol--garis teks-bahaya">
-                        <i class="bi bi-x-circle"></i> Tolak SPK
-                    </button>
-                </div>
-            </form>
-        </div>
-    @endif
 @endsection

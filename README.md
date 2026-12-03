@@ -5,12 +5,12 @@
 [![PHP Version](https://img.shields.io/badge/PHP-%3E%3D8.2-777BB4.svg?logo=php)](https://php.net)
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-v4.0-38B2AC.svg?logo=tailwind-css)](https://tailwindcss.com)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0%2B-4479A1.svg?logo=mysql)](https://mysql.com)
-[![Tests Passing](https://img.shields.io/badge/tests-31%20passed%20(197%20assertions)-success.svg)](file:///d:/Aisyah/PENELITIAN/pantrack/pantrack)
+[![Tests Passing](https://img.shields.io/badge/tests-114%20passed%20(972%20assertions)-success.svg)](file:///d:/Aisyah/PENELITIAN/pantrack/pantrack)
 [![License](https://img.shields.io/badge/License-Proprietary-blue.svg)](#lisensi)
 
 > **Sistem Manajemen Monitoring Pekerjaan Drone Agrikultur & Akuntansi Operasional Berbasis Web**  
 > **Perusahaan:** PT. Panlibata Andalas Bertuah  
-> **Versi Rilis:** 1.2.0 (Stable & Production Ready)  
+> **Versi Rilis:** 1.3.0 (Operational Unit Accounting & Field Aligned Report)  
 > **Lisensi:** Proprietary / Internal PT. Panlibata Andalas Bertuah  
 
 ---
@@ -24,8 +24,8 @@ PANTRACK mengintegrasikan data operasional lapangan secara *end-to-end*:
 - **Penerbitan Surat Perintah Kerja (SPK)** terstruktur multi-petak dengan validasi distrik dan penguncian status otomatis.
 - **Pelaporan Realisasi Lapangan Dinamis**: Formulir multi-petak, alokasi hingga 3 personil helper lokal dengan premi hektar, dan repeater multi-input konsumsi BBM penerbangan (FR-16).
 - **Pembukuan Logistik & Saldo BBM Tim**: Saldo terisolasi per tim, otomatisasi harga satuan fixed dari master data jenis BBM, kalkulasi total biaya real-time, simbol indikator mutasi stok (+, -, ±), penguncian otomatis keperluan penambahan stok (`stok_masuk`), serta modal verifikasi cepat Admin langsung dari tabel riwayat.
-- **Administrasi Keuangan Operasional & Kasbon Kru**: Pencatatan pengeluaran operasional unit, toggle pelunasan kasbon, dan sistem penguncian periode pembukuan (*Closing Period*) yang fleksibel.
-- **Generator Dokumen Finansial Ganda**: Ekspor **Buku Kerja 7-Sheet Microsoft Excel** (`.xlsx`) berstandar akuntansi resmi perkebunan dan dokumen cetak **Berita Acara Pembayaran (BAP) PDF** (`.pdf`).
+- **Administrasi Keuangan Operasional & Kasbon Kru**: Pencatatan pengeluaran operasional unit (termasuk BBM, suku cadang, dan rental ketek/perahu), toggle pelunasan kasbon, dan sistem penguncian periode pembukuan (*Closing Period*) yang fleksibel.
+- **Penerbitan Laporan Operasional Unit Drone (Buku Kerja Excel Berstandar Audit & Dokumen Cetak BAP PDF)**: Modul Laporan Operasional terfokus per-unit drone dilengkapi Cockpit Metrik (Total Luas Ha, Jumlah Tiket Selesai, Konsumsi BBM, dan Kas Operasional) yang menghasilkan dokumen resmi perkebunan berstandar audit akuntansi 7 lembar kerja (`.xlsx`) dan dokumen cetak Berita Acara Pembayaran (`.pdf`).
 
 > [!NOTE]
 > PANTRACK berfokus penuh pada **manajemen operasional lapangan, verifikasi administratif, akuntansi unit kerja, dan kepatuhan audit**. Sistem ini bukan perangkat lunak kendali terbang langsung (*Ground Control Station* / GCS).
@@ -38,7 +38,7 @@ Sebelum implementasi sistem PANTRACK, alur operasional dan pelaporan lapangan me
 2. **Redundansi & Kesalahan Input Manual**: Staf administrasi harus menyalin ulang pesan laporan ke dalam lembar kerja Excel terpisah, memicu risiko tinggi *human error* dan data selisih.
 3. **Ketidaksesuaian Rencana vs Realisasi**: Sulit memastikan apakah luasan hektar (Ha) aktual yang disemprot pilot sesuai dengan target SPK yang diterbitkan Kepala Lapangan.
 4. **Kebocoran & Ketidakjelasan Saldo BBM**: Transaksi bahan bakar (solar/pertalite) kerap tidak tercatat harga satuan, nomor nota fisik, maupun keperluan operasionalnya. Saldo tidak terisolasi antar unit drone.
-5. **Keterlambatan Rekapitulasi Gaji & Bon**: Perhitungan insentif pilot/helper, potongan kasbon personil, penggantian bon solar/sparepart, dan pembagian hasil (Net Revenue 80%, ADM 5%, Investor Modal 15%) memerlukan waktu berhari-hari setiap akhir bulan.
+5. **Keterlambatan Rekapitulasi Gaji & Bon**: Perhitungan insentif kru (pilot, co-pilot, helper dengan sistem borongan Ha atau upah harian), potongan kasbon personil, penggantian bon solar/sparepart/rental ketek, dan pembagian hasil (skema persentase investor modal fleksibel: 15% default, atau 0% untuk aset mandiri perusahaan, serta sisa hasil usaha 80% Net Realisasi dan 5% ADM) memerlukan waktu berhari-hari setiap akhir bulan.
 6. **Ketiadaan Jejak Audit (Audit Trail)**: Perubahan data, koreksi angka luas, maupun pembatalan transaksi tidak terdokumentasi mengenai siapa pelaksananya dan kapan dilakukan.
 
 ---
@@ -50,7 +50,14 @@ PANTRACK dibangun menggunakan pola arsitektur **Model-View-Controller (MVC)** ya
 - **Presentation Layer (View)**: Antarmuka modern dan responsif berbasis Blade Templates, Tailwind CSS v4, Bootstrap Icons, dan visualisasi diagram interaktif menggunakan Chart.js.
 - **Application / Controller Layer**: Mengatur navigasi, validasi form request, otentikasi sesi ganda, dan otorisasi *Role-Based Access Control* (RBAC) via middleware Laravel.
 - **Service Layer**:
-  - `EksporExcelService`: Menghasilkan dokumen Excel 7-Sheet (*Cover, Rekap Profit & Bon, Lampiran Realisasi, Slip Gaji Tim, Rincian Bon Unit, Ransum/Kantin, BAP*) sesuai formula resmi perkebunan.
+  - `EksporExcelService`: Menghasilkan dokumen Buku Kerja Excel Laporan Operasional per-unit drone dengan susunan 7 lembar kerja yang selaras dengan acuan riil lapangan (Drone 701, 706, 906):
+    1. `Cover` (Lembar Pengesahan Unit & Judul BAP)
+    2. `Rekap Profit & Bon` (Rekapitulasi Pendapatan & Bagi Hasil Fleksibel Investor)
+    3. `Lampiran Realisasi` (Tiket Harian, Petak, Ha, Konsumsi BBM)
+    4. `Rincian Operasional` (Kas Operasional, Sparepart, BBM, Rental Ketek)
+    5. `Ransum & Kantin` (Logistik & Bon Kantin Distrik)
+    6. `Slip Gaji` (Upah Kru Pilot, Co-Pilot, Helper Dinamis Harian/Borongan - Potongan Kasbon)
+    7. `BAP Pembayaran` (Sintesis Akhir Pengajuan Transfer Bank & Rekap Nilai Pembayaran)
   - `BbmService`: Mengelola pembukuan saldo bahan bakar resmi dan tersedia, mutasi debit/kredit, verifikasi invoice, dan validasi transaksi BBM terisolasi per tim.
   - `DashboardService`: Agregasi metrik KPI, tren luasan bulanan, dan ringkasan persetujuan tertunda secara efisien.
   - `RiwayatAktivitasService`: Pencatatan log aktivitas dan jejak audit otomatis pada setiap aksi krusial sistem.
@@ -64,14 +71,14 @@ PANTRACK dibangun menggunakan pola arsitektur **Model-View-Controller (MVC)** ya
 [1. SETUP MASTER] ──> [2. PENERBITAN SPK] ──> [3. REALISASI & BBM] ──> [4. VERIFIKASI DOKUMEN]
      (Admin)             (Kepala Lapangan)        (Pekerja Lapangan)      (Kepala Lapangan & Admin)
                                                                                    │
-[7. MONITORING ATASAN] <── [6. EKSPOR EXCEL & PDF] <── [5. KASBON & CLOSING] <─────┘
-   (Manajemen/Owner)           (Admin/Atasan)                  (Admin)
+[7. MONITORING ATASAN] <── [6. LAPORAN OPERASIONAL] <── [5. KASBON & CLOSING] <────┘
+   (Manajemen/Owner)           (Admin/Atasan)                   (Admin)
 ```
 
 1. **Tahap 1 — Setup Master Data (Admin)**:
-   - Admin mengonfigurasi data master: Distrik perkebunan, Unit Drone, Tim Lapangan & Anggota (Pilot & Helper beserta tarif premi per Ha dan uang makan), Petak kebun (Ha), Jenis Pekerjaan (Spraying/Spreading), Jenis BBM beserta harga fixed per liter, dan Tarif Dasar Pekerjaan per Ha.
+   - Admin mengonfigurasi data master: PT (Holding Perkebunan), Distrik perkebunan, Unit Drone, Tim Lapangan & Anggota (Pilot, Co-Pilot, & Helper beserta konfigurasi tarif gaji pokok, skema upah helper: harian vs per hektar, persentase bagi hasil investor unit: default 15% atau 0% untuk aset mandiri perusahaan, serta uang makan harian), Petak kebun (Ha), Jenis Pekerjaan (Spraying/Spreading), Jenis BBM beserta harga fixed per liter, dan Tarif Dasar Pekerjaan per Ha.
 2. **Tahap 2 — Penerbitan SPK (Kepala Lapangan)**:
-   - Kepala Lapangan membuat Surat Perintah Kerja (SPK) baru yang menentukan nomor SPK, tim pelaksana, unit drone, petak-petak kebun yang ditugaskan, dan total luas target (Ha). SPK yang disetujui siap diambil oleh pekerja lapangan.
+   - Kepala Lapangan membuat Surat Perintah Kerja (SPK) baru yang menentukan nomor SPK, pilihan PT & Distrik (*cascading*), tim pelaksana, unit drone, petak-petak kebun yang ditugaskan, dan total luas target (Ha). SPK yang disetujui siap diambil oleh pekerja lapangan.
 3. **Tahap 3 — Pelaksanaan & Pelaporan Realisasi (Pekerja Lapangan / Pilot)**:
    - Pilot dan tim menyelesaikan misi penerbangan di lapangan.
    - Pekerja menginput **Laporan Realisasi** harian: memilih petak terdaftar dari SPK, mengisi luas realisasi aktual (Ha), kondisi cuaca, kendala lapangan, menginput nama personil helper lapangan (dinamis hingga 3 orang), mencatat konsumsi BBM operasional via form repeater (FR-16), serta melampirkan foto dokumentasi kerja.
@@ -81,15 +88,15 @@ PANTRACK dibangun menggunakan pola arsitektur **Model-View-Controller (MVC)** ya
    - Pilihan keputusan: **Setujui (`Disetujui`)** untuk mengunci data kerja, atau **Minta Revisi (`Perlu Perbaikan`)** disertai catatan koreksi.
 5. **Tahap 5 — Manajemen BBM & Keuangan Unit (Pekerja & Admin)**:
    - **Bahan Bakar (BBM)**: Pekerja menginput transaksi BBM. Harga satuan per liter terisi otomatis dari master data, dan total biaya dihitung real-time. Admin memverifikasi transaksi melalui modal dialog cepat pada tabel riwayat; persetujuan langsung menambah/mengurangi saldo stok tim secara balance.
-   - **Keuangan & Bon Operasional**: Admin mencatat biaya operasional unit (servis, suku cadang, sewa mobil, ransum) dan kasbon personil. Kasbon dilengkapi tombol instan toggle status lunas.
+   - **Keuangan & Bon Operasional**: Admin mencatat biaya operasional unit (servis, suku cadang, BBM, rental ketek/perahu akses perairan kebun, sewa mobil, ransum kantin) dan kasbon personil. Kasbon dilengkapi tombol instan toggle status lunas.
    - **Penutupan Periode (Closing Period)**: Admin menutup periode buku yang telah lewat agar penambahan kasbon baru dicegah, dengan tetap menjaga akurasi akumulasi kasbon berjalan.
-6. **Tahap 6 — Rekapitulasi & Ekspor Laporan Resmi (Admin & Atasan)**:
-   - Admin/Atasan membuka menu Ekspor Laporan, memilih periode bulan/tahun dan tim drone terkait.
-   - Sistem menghasilkan file **7-Sheet Excel (`.xlsx`)** dan dokumen cetak **PDF (`.pdf`)** secara otomatis:
-     - Pendapatan kotor = Total Luas Realisasi &times; Tarif Per Ha.
-     - Pembagian hasil: **80% Net Realisasi Unit**, **5% Biaya ADM Kantor**, **15% Bagi Hasil Investor Modal**.
-     - Slip gaji kru (gaji pokok, premi pilot, premi helper per Ha, uang makan harian, dikurangi kasbon).
-     - Rincian bon unit dan tabel saldo hutang bergulir (*Rolling Debt Table*).
+6. **Tahap 6 — Rekapitulasi & Penerbitan Laporan Operasional Unit Drone (Admin & Atasan)**:
+   - Admin/Atasan membuka menu Laporan Operasional, memilih unit drone dan periode bulan/tahun yang dituju. Halaman menyajikan panel Cockpit Metrik Real-Time (Total Luas Ha, Jumlah Tiket Selesai, Total BBM Liter, dan Total Kas Ops) per unit terpilih.
+   - Sistem menghasilkan berkas **Excel (.xlsx)** dan dokumen cetak **PDF (.pdf)** dengan format penamaan resmi yang jelas dan mudah dipahami:
+     - Excel: `Laporan_Operasional_Drone_[Nomor]_[Bulan]_[Tahun].xlsx` (contoh: `Laporan_Operasional_Drone_903_Agustus_2026.xlsx`)
+     - PDF: `Laporan_Operasional_Drone_[Nomor]_[Bulan]_[Tahun].pdf`
+     - Apabila berkas diunduh ulang pada hari yang sama, sistem menambahkan stempel waktu jam dan menit yang rapi (contoh: `_(09.20).xlsx`).
+     - Dokumen tersusun dalam 7 lembar kerja berstandar audit akuntansi perkebunan (Cover, Rekap Profit & Bon, Lampiran Realisasi, Rincian Operasional, Ransum & Kantin, Slip Gaji, BAP Pembayaran).
 7. **Tahap 7 — Monitoring & Evaluasi Eksekutif (Atasan)**:
    - Atasan mengakses dashboard analitik untuk melihat ringkasan KPI, tren produktivitas bulanan, status ketersediaan saldo BBM tim, dan jejak audit aktivitas sistem.
 
@@ -139,9 +146,9 @@ sequenceDiagram
     Admin->>App: Catat Pengeluaran Unit & Kasbon Kru (Toggle Lunas)
     Admin->>App: Kunci Buku Periode Selesai (Closing Period)
 
-    Note over Admin, Atasan: 6. Pembukuan & Ekspor Finansial
-    Admin->>App: Pilih Periode Bulan/Tahun & Tim Drone
-    App->>Service: Generate 7-Sheet Excel (Cover, Profit/Bon, Realisasi, Gaji, Bon, Ransum, BAP) & Unduh PDF
+    Note over Admin, Atasan: 6. Laporan Operasional Unit & Finansial
+    Admin->>App: Pilih Unit Drone & Periode Bulan/Tahun
+    App->>Service: Generate Laporan Operasional Unit (Cover, Rekap Profit, Realisasi, Kas Ops, Bon Ransum, Slip Gaji, BAP Final) & PDF
     Service->>App: File Excel (.xlsx) & PDF (.pdf) Siap Diunduh
     Admin->>App: Unduh Berkas Resmi untuk BAP & Penggajian
 
@@ -165,9 +172,10 @@ sequenceDiagram
 - Manajemen Profil mandiri dan fasilitas ganti kata sandi berstandar Bcrypt (12 rounds).
 
 ### 3.2 Manajemen Master Data Operasional Terpusat
-- **Distrik**: Pengelompokan wilayah kebun kelapa sawit / tanaman industri.
-- **Drone**: Registrasi armada drone (nomor registrasi, tipe, kapasitas tangki, batas jam terbang, status servis/perawatan).
-- **Tim & Anggota**: Penugasan pilot & helper lapangan, konfigurasi tarif gaji pokok, premi pilot per Ha, premi helper per Ha, dan uang makan harian.
+- **PT (Holding Perkebunan)**: Registrasi perusahaan pemilik wilayah kebun untuk pengelompokan distrik secara bertingkat (*cascading*).
+- **Distrik**: Pengelompokan wilayah kebun kelapa sawit / tanaman industri berbasis PT.
+- **Drone**: Registrasi armada drone (nomor registrasi, nomor tipe, vendor, kapasitas tangki, batas jam terbang, status pemeliharaan/perawatan).
+- **Tim & Anggota**: Penugasan pilot, co-pilot, & helper lapangan, konfigurasi tarif gaji pokok, skema upah helper (`harian` atau `per_hektar`), persentase bagi hasil investor modal (`persentase_investor`, default 15%, fleksibel 0% untuk unit aset mandiri perusahaan), premi pilot per Ha, premi helper per Ha, dan uang makan harian.
 - **Petak Kebun**: Kode petak kebun, distrik, dan luas baku standar (Ha).
 - **Jenis Pekerjaan**: Kategori aplikasi kerja (*Spraying Pupuk/Pestisida*, *Spreading Butiran*).
 - **Jenis BBM**: Master bahan bakar (*Pertamax, Pertalite, Solar*) dengan kolom **`harga_per_liter` fixed** yang ditentukan oleh Admin.
@@ -201,20 +209,24 @@ sequenceDiagram
 - **Multi-Input Repeater Konsumsi BBM Penerbangan (FR-16)**: Pada formulir realisasi, tersedia form dinamis dengan tombol *+ Tambah Rincian Penggunaan BBM* untuk mencatat beberapa rincian konsumsi (Drone, Genset, Kendaraan) sekaligus dalam satu laporan.
 
 ### 3.6 Administrasi Keuangan Unit & Kontrol Tutup Periode (Closing)
-- **Pencatatan Biaya Operasional**: Biaya solar genset, oli, servis drone, sewa mobil, ransum kantin, dan bon pribadi pemilik unit.
+- **Pencatatan Biaya Operasional**: Biaya solar genset, oli, servis drone, suku cadang, sewa mobil, rental ketek/perahu akses rawa/sungai, ransum kantin, dan bon pribadi pemilik unit.
 - **Manajemen Kasbon Kru**: Pengajuan kasbon pilot/helper dengan tombol aksi cepat **Toggle Status Lunas** (`Lunas` / `Belum Lunas`).
 - **Fitur Tutup Periode (Closing Period)**: Admin dapat menutup periode pembukuan yang telah berlalu. Pada periode tertutup, penambahan kasbon baru dicegah, namun saldo kasbon lama tetap terhitung secara akurat pada neraca keuangan. Admin dapat membuka kembali (*Reopen*) jika diperlukan penyesuaian khusus.
 
-### 3.7 Generator Laporan Finansial 7-Sheet Excel & Ekspor PDF
-- Menggunakan modul `EksporExcelService` berbasis `PhpSpreadsheet` untuk menghasilkan file workbook `.xlsx` yang terdiri dari 7 lembar kerja resmi:
-  1. **Sheet 1: Cover / Rekapitulasi Pembayaran**: Ringkasan eksekutif total luas kerja (Ha), pendapatan kotor, potongan operasional, dan nilai transfer bersih.
-  2. **Sheet 2: Rekap Profit & Bon**: Pembagian hasil pendapatan kotor sesuai skema bisnis resmi: **80% Net Realisasi**, **5% Biaya ADM**, **15% Investor Modal**, serta tabel saldo hutang bergulir (*Rolling Debt Table*) unit.
-  3. **Sheet 3: Lampiran Realisasi**: Ledger rinci 14 kolom menyajikan tanggal kerja, nomor SPK, tim, petak, jenis pekerjaan, luasan (Ha), tarif dasar, dan insentif mapping/entertainment.
-  4. **Sheet 4: Slip Gaji Tim**: Perhitungan gaji pilot & helper (gaji pokok, premi luas per Ha, uang makan harian berbasis hari kerja riil, dikurangi kasbon).
-  5. **Sheet 5: Rincian Operasional & Bon**: Daftar rincian seluruh bon operasional unit, servis bengkel, dan suku cadang.
-  6. **Sheet 6: Ransum & Kantin**: Rekapitulasi biaya konsumsi dan perbekalan per hari kerja.
-  7. **Sheet 7: BAP (Berita Acara Pembayaran)**: Dokumen formal serah terima hasil pekerjaan lengkap dengan kolom pengesahan dan tanda tangan.
-- **Ekspor Dokumen PDF Resmi**: Tersedia tombol *Unduh PDF Resmi* di samping ekspor Excel untuk mencetak dokumen Berita Acara dan rekapitulasi siap tanda tangan.
+### 3.7 Generator Laporan Operasional Unit Drone (Buku Kerja Excel & Dokumen PDF)
+- Menggunakan modul `EksporExcelService` berbasis `PhpSpreadsheet` untuk menghasilkan file workbook `.xlsx` yang terdiri dari 7 lembar kerja resmi selaras acuan riil lapangan (Drone 701, 706, 906):
+  1. **Sheet 1: Cover (Lembar Pengesahan Unit & Judul BAP)**: Lembar muka dokumen operasional unit memuat identitas nomor drone, tim pelaksana, distrik kebun, periode bulan/tahun, dan nomor Berita Acara Pemeriksaan.
+  2. **Sheet 2: Rekap Profit & Bon**: Rekapitulasi pendapatan kotor, bagi hasil fleksibel investor modal (`persentase_investor`), alokasi ADM (5%), net realisasi unit (80%), serta tabel saldo hutang bergulir (*Rolling Debt Table*) unit.
+  3. **Sheet 3: Lampiran Realisasi**: Ledger rinci 14 kolom per tiket harian menyajikan tanggal kerja, nomor SPK, petak kebun, jenis aplikasi (spraying/spreading), luasan kerja (Ha), konsumsi BBM, dan catatan kendala kerja.
+  4. **Sheet 4: Rincian Operasional**: Rincian pengeluaran operasional unit di lapangan mencakup sparepart, BBM solar/pertalite, oli mesin/genset, servis bengkel, dan rental ketek/perahu penyeberangan rawa.
+  5. **Sheet 5: Ransum & Kantin**: Rekapitulasi biaya logistik, konsumsi makan, dan tagihan bon kantin distrik per hari kerja kru.
+  6. **Sheet 6: Slip Gaji Kru**: Perhitungan hak keuangan kru lapangan mencakup Pilot, Co-Pilot, dan Helper (gaji pokok, insentif premi per Ha, upah helper dinamis harian atau borongan Ha, uang makan harian riil, dikurangi potongan kasbon personil).
+  7. **Sheet 7: BAP Pembayaran (Berita Acara Pembayaran)**: Sintesis akhir pengajuan pembayaran, rincian nomor rekening bank tujuan transfer, dan lembar pengesahan tanda tangan Direksi, Finance, dan Penanggung Jawab Unit.
+- **Standar Penamaan Berkas Komunikatif & Audit Trail**:
+  - Penamaan berkas otomatis: `Laporan_Operasional_Drone_[Nomor]_[Bulan]_[Tahun].xlsx` dan `.pdf` (contoh: `Laporan_Operasional_Drone_903_Agustus_2026.xlsx`), tanpa kode teknis yang membingungkan.
+  - Tabel Riwayat Arsip Dokumen Diterbitkan (Audit Trail) mencatat histori seluruh dokumen yang diterbitkan beserta tanggal terbit, jumlah data, penerbit dokumen, dan tombol unduh ulang langsung.
+- **Cockpit Metrik Unit Drone**:
+  - Panel ringkasan metrik instan di bagian atas halaman: Total Luas Realisasi (Ha), Total Tiket/Laporan Selesai, Total Konsumsi BBM (Liter), dan Total Kas Operasional (Rp).
 
 ### 3.8 Dashboard Eksekutif & Audit Trail (Riwayat Aktivitas)
 - **Dashboard Interaktif**: Statistik luasan kerja bulan berjalan, jumlah SPK aktif, saldo stok BBM per tim, dan visualisasi tren produktivitas berbasis Chart.js.
@@ -245,7 +257,9 @@ sequenceDiagram
 - **Asset Bundler**: Vite 7.x via `laravel-vite-plugin`.
 
 ### 4.4 Development & Testing Tools
-- **Unit & Feature Testing**: PHPUnit 11.5+, Mockery (31 pengujian fitur lulus).
+- **Unit & Feature Testing**: PHPUnit 11.5+, Mockery (114 pengujian fitur lulus, 972 assertions).
+- **CLI & Diagnostics**: Laravel Artisan, Laravel Tinker, Laravel Pail.
+- **Package Manager**: Composer 2.x & NPM.
 - **CLI & Diagnostics**: Laravel Artisan, Laravel Tinker, Laravel Pail.
 - **Package Manager**: Composer 2.x & NPM.
 
@@ -263,7 +277,7 @@ pantrack/
 │   │   │   ├── AuthController.php              # Otentikasi login & logout sesi
 │   │   │   ├── BbmController.php               # Manajemen transaksi BBM, mutasi & verifikasi
 │   │   │   ├── DashboardController.php         # Handler dashboard & KPI analitik
-│   │   │   ├── EksporLaporanController.php     # Controller unduh Excel 7-sheet & PDF resmi
+│   │   │   ├── EksporLaporanController.php     # Controller Laporan Operasional Unit Drone, Cockpit Metrik, & Arsip Terbit
 │   │   │   ├── KeuanganUnitController.php      # Controller pengeluaran unit, kasbon, & closing
 │   │   │   ├── LandingController.php           # Landing page publik sebelum login
 │   │   │   ├── LaporanRealisasiController.php  # CRUD realisasi multi-petak, helper, & repeater BBM
@@ -278,6 +292,7 @@ pantrack/
 │   │   │       ├── JenisPekerjaanController.php
 │   │   │       ├── PenggunaController.php
 │   │   │       ├── PetakController.php
+│   │   │       ├── PtController.php            # Master Holding PT Perkebunan & cascading distrik
 │   │   │       ├── TarifPekerjaanController.php
 │   │   │       └── TimController.php
 │   │   └── Middleware/
@@ -288,7 +303,7 @@ pantrack/
 │   └── Services/                               # Business Logic & Complex Services
 │       ├── BbmService.php                      # Kalkulasi saldo resmi & saldo tersedia tim
 │       ├── DashboardService.php                # Agregasi data statistik & grafik
-│       ├── EksporExcelService.php              # Generator Workbook 7-Sheet Excel resmi
+│       ├── EksporExcelService.php              # Generator Laporan Operasional Unit 7-Sheet & BAP
 │       └── RiwayatAktivitasService.php         # Logging jejak audit aktivitas sistem
 ├── bootstrap/
 │   └── app.php                                 # Konfigurasi routing & middleware modern
@@ -306,7 +321,7 @@ pantrack/
 │       ├── bbm/                                # Halaman monitoring, form, & dialog verifikasi BBM
 │       ├── components/                         # Komponen Blade reusable (lencana, field, dll.)
 │       ├── dashboard/                          # Halaman dashboard sesuai peran
-│       ├── ekspor/                             # Halaman filter & unduh laporan Excel/PDF
+│       ├── ekspor/                             # Halaman Laporan Operasional Unit (Cockpit Metrik, Quick Download, & Audit Trail)
 │       ├── keuangan/                           # Halaman pengeluaran unit, kasbon, & dialog closing
 │       ├── landing/                            # Landing page interaktif publik
 │       ├── layouts/                            # Layout utama navigasi & sidebar
@@ -442,7 +457,7 @@ Semua akun default menggunakan kata sandi standar: **`password`**
 
 | Peran (Role) | Username | Password | Lingkup Tugas & Tanggung Jawab Utama |
 |---|---|---|---|
-| **Admin** | `admin` | `password` | Kelola master data, tetapkan harga BBM, verifikasi transaksi BBM, keuangan unit, kasbon, closing periode, & ekspor 7-Sheet |
+| **Admin** | `admin` | `password` | Kelola master data, tetapkan harga BBM, verifikasi transaksi BBM, keuangan unit, kasbon, closing periode, & penerbitan Laporan Operasional Unit |
 | **Kepala Lapangan** | `kepala` | `password` | Menerbitkan SPK penugasan, memvalidasi & menyetujui laporan realisasi kerja, menandai SPK selesai |
 | **Pekerja Lapangan** | `pekerja` | `password` | Mengerjakan SPK, input realisasi multi-petak, alokasi helper, dan catat repeater konsumsi BBM (FR-16) |
 | **Atasan** | `atasan` | `password` | Akses monitoring dashboard eksekutif, grafik tren luasan, audit trail, dan unduh laporan resmi |
@@ -544,11 +559,11 @@ Aplikasi PANTRACK menerapkan arsitektur *Server-Side Rendered (SSR)* berbasis we
 
 ---
 
-### 7.7 Rekapitulasi & Ekspor Laporan Finansial Resmi (Excel & PDF)
+### 7.7 Rekapitulasi & Penerbitan Laporan Operasional Unit (Excel & PDF)
 | Method | URI | Nama Rute | Akses Peran | Keterangan |
 |---|---|---|---|---|
-| `GET` | `/ekspor` | `ekspor.index` | `admin, atasan` | Form filter periode bulan/tahun dan unit drone |
-| `POST` | `/ekspor/proses` | `ekspor.proses` | `admin, atasan` | Generate rekapitulasi data operasional |
+| `GET` | `/ekspor` | `ekspor.index` | `admin, atasan` | Cockpit metrik per drone, filter unit & periode bulan/tahun, arsip terbit |
+| `POST` | `/ekspor/proses` | `ekspor.proses` | `admin, atasan` | Generate rekapitulasi data operasional unit drone |
 | `GET` | `/ekspor/{ekspor}/unduh`| `ekspor.unduh` | `admin, atasan` | Mengunduh berkas workbook 7-Sheet Excel (`.xlsx`) |
 | `GET` | `/ekspor/{ekspor}/unduh-pdf`| `ekspor.unduh-pdf`| `admin, atasan` | Mengunduh dokumen cetak Berita Acara resmi PDF (`.pdf`) |
 
@@ -556,10 +571,11 @@ Aplikasi PANTRACK menerapkan arsitektur *Server-Side Rendered (SSR)* berbasis we
 
 ### 7.8 Pengelolaan Data Master (Khusus Admin)
 Prefix URL: `/master/*` (dilindungi middleware `peran:admin`):
-- `master/distrik`: Manajemen wilayah perkebunan kelapa sawit / tanaman industri.
-- `master/drone`: Manajemen unit armada drone (registrasi, batas jam terbang, status perawatan).
-- `master/tim`: Manajemen tim kerja, konfigurasi tarif gaji pokok, premi pilot, premi helper, dan uang makan.
-- `master/anggota-tim`: Penugasan pilot & helper ke tim kerja.
+- `master/pt`: Manajemen PT / Holding Perkebunan pemilik wilayah kebun.
+- `master/distrik`: Manajemen wilayah perkebunan kelapa sawit / tanaman industri berbasis PT (*cascading*).
+- `master/drone`: Manajemen armada drone (nomor registrasi, nomor tipe, vendor, jam terbang, status pemeliharaan).
+- `master/tim`: Manajemen tim kerja, konfigurasi tarif gaji pokok, skema upah helper, persentase investor, premi pilot, premi helper, dan uang makan.
+- `master/anggota-tim`: Penugasan pilot, co-pilot, & helper ke tim kerja.
 - `master/petak`: Master kode blok petak kebun dan luas baku (Ha).
 - `master/jenis-pekerjaan`: Kategori pekerjaan (*Spraying / Spreading*).
 - `master/jenis-bbm`: Master jenis bahan bakar beserta harga satuan fixed per liter.
@@ -571,14 +587,14 @@ Prefix URL: `/master/*` (dilindungi middleware `peran:admin`):
 ### 7.9 Prosedur Pengujian Otomatis (Automated Testing)
 PANTRACK dilengkapi dengan rangkaian pengujian fitur (*feature testing*) dan unit test komprehensif untuk memverifikasi integritas alur bisnis:
 ```bash
-# Menjalankan seluruh rangkaian tes otomatis (31 tests, 197 assertions)
+# Menjalankan seluruh rangkaian tes otomatis (114 tests, 972 assertions)
 php artisan test
+
+# Menjalankan pengujian modul Keuangan, Kasbon, Closing, & Laporan Operasional Unit
+php artisan test --filter=KeuanganDanEkspor7SheetTest
 
 # Menjalankan pengujian fitur pembaruan BBM & Realisasi Repeater
 php artisan test --filter=BbmDanRealisasiPembaruanTest
-
-# Menjalankan pengujian modul Keuangan, Kasbon, Closing, & Ekspor 7-Sheet
-php artisan test --filter=KeuanganDanEkspor7SheetTest
 
 # Menjalankan pengujian fungsionalitas inti alur kerja PANTRACK
 php artisan test --filter=PantrackCoreTest

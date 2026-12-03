@@ -45,6 +45,22 @@ class JenisPekerjaan extends Model
         return $this->tipe === self::TIPE_ADDON;
     }
 
+    /** Klasifikasi kategori aplikasi drone (`spraying`, `spreading`, atau `umum`) untuk perhitungan tarif premi. */
+    public function getKategoriAplikasiAttribute(): string
+    {
+        $teks = strtoupper(trim((string) $this->kode_pekerjaan . ' ' . (string) $this->nama_pekerjaan));
+
+        if (str_contains($teks, 'SPREAD') || str_starts_with((string) strtoupper((string) $this->kode_pekerjaan), 'SPD') || str_contains($teks, 'TEBAR') || str_contains($teks, 'PUPUK')) {
+            return 'spreading';
+        }
+
+        if (str_contains($teks, 'SPRAY') || str_starts_with((string) strtoupper((string) $this->kode_pekerjaan), 'SPY') || str_contains($teks, 'SEMPROT')) {
+            return 'spraying';
+        }
+
+        return 'umum';
+    }
+
     /** Scope pekerjaan utama (muncul di dropdown SPK pokok). */
     public function scopeUtama(Builder $query): Builder
     {

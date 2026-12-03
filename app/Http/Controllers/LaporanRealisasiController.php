@@ -189,9 +189,18 @@ class LaporanRealisasiController extends Controller
         if ($spk->status_spk !== Spk::DISETUJUI) {
             return back()->withErrors(['spk_id' => 'SPK yang dipilih belum disetujui atau sudah selesai/tidak aktif.'])->withInput();
         }
+        if (($spk->jenis_spk ?? Spk::JENIS_RESMI) !== Spk::JENIS_RESMI) {
+            return back()->withErrors(['spk_id' => 'SPK wajib berstatus SPK Resmi sebelum pekerjaan dilaksanakan (tidak diperbolehkan memakai SPK Sementara).'])->withInput();
+        }
 
         // Tanggal wajib harian yang dikunci dari sisi server (tidak dapat dimanipulasi klien)
         $tanggalHariIni = now()->toDateString();
+
+        if ($spk->tanggal_spk && $spk->tanggal_spk->toDateString() > $tanggalHariIni) {
+            return back()->withErrors([
+                'spk_id' => "SPK wajib diterbitkan sebelum atau pada tanggal pekerjaan ({$tanggalHariIni}). Tanggal SPK terpilih adalah {$spk->tanggal_spk->format('d/m/Y')}.",
+            ])->withInput();
+        }
 
         // Pengecekan input harian unik per SPK dan tanggal hari ini
         $sudahAdaLaporanHariIni = LaporanRealisasi::where('spk_id', $spk->id)
@@ -598,6 +607,15 @@ class LaporanRealisasiController extends Controller
         if ($spk->status_spk !== Spk::DISETUJUI && $spk->id !== $realisasi->spk_id) {
             return back()->withErrors(['spk_id' => 'SPK yang dipilih belum disetujui atau tidak aktif.'])->withInput();
         }
+        if (($spk->jenis_spk ?? Spk::JENIS_RESMI) !== Spk::JENIS_RESMI) {
+            return back()->withErrors(['spk_id' => 'SPK wajib berstatus SPK Resmi sebelum pekerjaan dilaksanakan.'])->withInput();
+        }
+        $tanggalPatokanUpdate = $realisasi->tanggal_input?->toDateString() ?? now()->toDateString();
+        if ($spk->tanggal_spk && $spk->tanggal_spk->toDateString() > $tanggalPatokanUpdate) {
+            return back()->withErrors([
+                'spk_id' => "SPK wajib diterbitkan sebelum atau pada tanggal pekerjaan ({$tanggalPatokanUpdate}).",
+            ])->withInput();
+        }
 
         // Pastikan distrik laporan sinkron dengan distrik SPK
         if ((int) $data['distrik_id'] !== (int) $spk->distrik_id) {
@@ -937,6 +955,28 @@ class LaporanRealisasiController extends Controller
         }
 
         return (float) ($tarif ?? 30000.00);
+    }
+
+    /** Ubah status penagihan detail realisasi (`tagih_spk`, `pending`, atau `selisih_luasan`) untuk kontrol Finance/Kepala. */
+    public function ubahStatusPenagihan(Request $request, DetailRealisasi $detail): RedirectResponse
+    {
+        $pengguna = Auth::user();
+        if (! $pengguna || (! $pengguna->adalahKepalaLapangan() && ! $pengguna->adalahAdmin())) {
+            abort(403, 'Hanya Kepala Lapangan atau Admin yang berhak mengubah status penagihan petak.');
+        }
+
+        $data = $request->validate([
+            'status_penagihan' => ['required', \Illuminate\Validation\Rule::in(array_keys(DetailRealisasi::statusPenagihan()))],
+        ]);
+
+        $detail->update([
+            'status_penagihan' => $data['status_penagihan'],
+        ]);
+
+        $labelStatus = DetailRealisasi::statusPenagihan()[$data['status_penagihan']] ?? $data['status_penagihan'];
+        $this->aktivitas->catat('Ubah Status Penagihan Detail', $detail, "Status penagihan petak diubah menjadi {$labelStatus}");
+
+        return back()->with('sukses', "Status penagihan petak berhasil diubah menjadi: {$labelStatus}.");
     }
 
     /**

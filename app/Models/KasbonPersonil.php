@@ -12,9 +12,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class KasbonPersonil extends Model
 {
     public const PILOT = 'pilot';
+    public const CO_PILOT = 'co_pilot';
     public const HELPER = 'helper';
     public const PELANGSIR = 'pelangsir';
+    public const PENGURUS_KETEK = 'pengurus_ketek';
     public const LAINNYA = 'lainnya';
+
+    public const POTONGAN_KASBON_CASH = 'kasbon_cash';
+    public const POTONGAN_MIN_HASIL_BULAN_LALU = 'min_hasil_bulan_lalu';
 
     protected $table = 'kasbon_personil';
 
@@ -22,12 +27,14 @@ class KasbonPersonil extends Model
         'tim_id',
         'nama_personil',
         'peran_kru',
+        'jenis_potongan',
         'tanggal_kasbon',
         'periode_bulan',
         'periode_tahun',
         'jumlah_kasbon',
         'keterangan',
         'status_lunas',
+        'sumber_rollover_id',
         'diinput_oleh',
     ];
 
@@ -39,6 +46,7 @@ class KasbonPersonil extends Model
             'periode_bulan' => 'integer',
             'periode_tahun' => 'integer',
             'status_lunas' => 'boolean',
+            'sumber_rollover_id' => 'integer',
         ];
     }
 
@@ -46,9 +54,19 @@ class KasbonPersonil extends Model
     {
         return [
             self::PILOT => 'Pilot Drone',
+            self::CO_PILOT => 'Co-Pilot Drone',
             self::HELPER => 'Helper / Pembantu Lapangan',
             self::PELANGSIR => 'Pelangsir / Transport',
+            self::PENGURUS_KETEK => 'Pengurus Ketek',
             self::LAINNYA => 'Kru Lainnya',
+        ];
+    }
+
+    public static function jenisPotongan(): array
+    {
+        return [
+            self::POTONGAN_KASBON_CASH => 'Kasbon Tunai (Cash)',
+            self::POTONGAN_MIN_HASIL_BULAN_LALU => 'Potongan Min Hasil / Defisit Bulan Lalu',
         ];
     }
 

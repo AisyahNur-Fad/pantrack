@@ -83,6 +83,58 @@
                                class="masukan @error('nomor_bukti_pi') masukan--error @enderror">
                     </x-field>
 
+                    <x-field label="Nama Warung / Kantin / Vendor (Opsional)" for="nama_vendor" bantuan="Isi nama warung makan (mis. Bik Hera, Kantin DLH) atau nama vendor/toko.">
+                        <input type="text" id="nama_vendor" name="nama_vendor"
+                               value="{{ old('nama_vendor', $pengeluaran?->nama_vendor) }}"
+                               placeholder="Contoh: Kantin Bik Hera / Toko Tani Jaya"
+                               class="masukan @error('nama_vendor') masukan--error @enderror">
+                    </x-field>
+
+                    <x-field label="Bank &amp; No. Rekening Vendor (Opsional)" for="bank_vendor" bantuan="Direktori rekening tujuan transfer ke warung/vendor.">
+                        <div style="display: grid; grid-template-columns: 1fr 1.4fr; gap: 0.5rem;">
+                            <input type="text" id="bank_vendor" name="bank_vendor"
+                                   value="{{ old('bank_vendor', $pengeluaran?->bank_vendor) }}"
+                                   placeholder="Bank (BRI/BCA)"
+                                   class="masukan @error('bank_vendor') masukan--error @enderror">
+                            <input type="text" id="no_rekening_vendor" name="no_rekening_vendor"
+                                   value="{{ old('no_rekening_vendor', $pengeluaran?->no_rekening_vendor) }}"
+                                   placeholder="Nomor Rekening"
+                                   class="masukan @error('no_rekening_vendor') masukan--error @enderror">
+                        </div>
+                    </x-field>
+
+                    <x-field label="Atas Nama Rekening Vendor (Opsional)" for="atas_nama_vendor">
+                        <input type="text" id="atas_nama_vendor" name="atas_nama_vendor"
+                               value="{{ old('atas_nama_vendor', $pengeluaran?->atas_nama_vendor) }}"
+                               placeholder="Nama pemilik rekening warung/vendor"
+                               class="masukan @error('atas_nama_vendor') masukan--error @enderror">
+                    </x-field>
+
+                    <div id="panel-pembebanan-kantin" class="lebar-penuh" style="display: none; padding: 1rem; border-radius: 8px; background: #f0fdf4; border: 1px solid #bbf7d0;">
+                        <h4 style="margin: 0 0 0.75rem 0; font-size: 0.95rem; color: #166534;">
+                            <i class="bi bi-cup-hot-fill"></i> Pengaturan Pembebanan Bon Kantin / Ransum ke Kru
+                        </h4>
+                        <div class="grid-form">
+                            <x-field label="Metode Pembebanan Kantin" for="mode_pembebanan_kantin" bantuan="Patungan membagi rata ke peserta terpilih; Perorangan membebankan 100% ke 1 kru.">
+                                <select id="mode_pembebanan_kantin" name="mode_pembebanan_kantin" class="masukan">
+                                    @foreach (\App\Models\PengeluaranOperasionalUnit::modePembebananKantin() as $kMode => $lMode)
+                                        <option value="{{ $kMode }}" @selected(old('mode_pembebanan_kantin', $pengeluaran?->mode_pembebanan_kantin ?? \App\Models\PengeluaranOperasionalUnit::MODE_KANTIN_PATUNGAN) === $kMode)>
+                                            {{ $lMode }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </x-field>
+
+                            <x-field label="Pilih Kru Peserta Makan / Bon" for="target_personil_kantin_tambahan" bantuan="Biarkan kosong semua jika ingin dibagi otomatis ke seluruh kru aktif tim pada bulan ini.">
+                                <div id="wadah-kru-kantin" style="display: flex; flex-wrap: wrap; gap: 0.65rem; margin-bottom: 0.5rem;"></div>
+                                <input type="text" id="target_personil_kantin_tambahan" name="target_personil_kantin_tambahan"
+                                       value="{{ old('target_personil_kantin_tambahan') }}"
+                                       placeholder="Nama tambahan jika belum ada di daftar (pisahkan dengan koma)"
+                                       class="masukan">
+                            </x-field>
+                        </div>
+                    </div>
+
                     <x-field label="Keterangan / Rincian Belanja" for="keterangan" :wajib="true" class="lebar-penuh" bantuan="Tuliskan keterangan detail barang/jasa yang dibeli atau dibayarkan.">
                         <textarea id="keterangan" name="keterangan" rows="3"
                                   class="masukan @error('keterangan') masukan--error @enderror"
@@ -115,4 +167,54 @@
             </form>
         </div>
     </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const kategoriEl = document.getElementById('kategori_biaya');
+            const timEl = document.getElementById('tim_id');
+            const panelKantin = document.getElementById('panel-pembebanan-kantin');
+            const wadahKru = document.getElementById('wadah-kru-kantin');
+            const kruPerTim = @json($kruPerTim ?? []);
+            const targetTerpilih = @json(old('target_personil_kantin', $pengeluaran?->target_personil_kantin ?? []));
+
+            function renderKruKantin() {
+                if (!wadahKru || !timEl) return;
+                const daftar = kruPerTim[timEl.value] || [];
+                wadahKru.innerHTML = '';
+                if (daftar.length === 0) {
+                    wadahKru.innerHTML = '<span class="teks-pudar teks-kecil">Belum ada anggota terdaftar di master tim; isi nama di kolom bawah atau biarkan kosong untuk dibagi rata seluruh kru laporan.</span>';
+                    return;
+                }
+                daftar.forEach((item) => {
+                    const label = document.createElement('label');
+                    label.className = 'kotak-centang';
+                    label.style.cssText = 'display:inline-flex;align-items:center;gap:6px;background:#fff;padding:4px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;';
+                    const cb = document.createElement('input');
+                    cb.type = 'checkbox';
+                    cb.name = 'target_personil_kantin[]';
+                    cb.value = item.nama;
+                    cb.checked = Array.isArray(targetTerpilih) && targetTerpilih.some(t => t.toLowerCase() === item.nama.toLowerCase());
+                    const span = document.createElement('span');
+                    span.textContent = item.label;
+                    label.appendChild(cb);
+                    label.appendChild(span);
+                    wadahKru.appendChild(label);
+                });
+            }
+
+            function togglePanelKantin() {
+                if (!panelKantin || !kategoriEl) return;
+                panelKantin.style.display = kategoriEl.value === 'ransum_kantin' ? '' : 'none';
+            }
+
+            if (kategoriEl) {
+                kategoriEl.addEventListener('change', togglePanelKantin);
+                togglePanelKantin();
+            }
+            if (timEl) {
+                timEl.addEventListener('change', renderKruKantin);
+                renderKruKantin();
+            }
+        });
+    </script>
 @endsection

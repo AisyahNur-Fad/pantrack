@@ -217,18 +217,9 @@ class PantrackCoreTest extends TestCase
 
         $spk = Spk::where('nomor_spk', $payload['nomor_spk'])->first();
         $this->assertNotNull($spk, 'SPK harus berhasil dibuat oleh Kepala Lapangan.');
-        $this->assertEquals(Spk::MENUNGGU_PERSETUJUAN, $spk->status_spk, 'SPK dari Kepala Lapangan berstatus menunggu persetujuan Admin.');
+        $this->assertEquals(Spk::DISETUJUI, $spk->status_spk, 'SPK resmi dari klien yang dicatat Kepala Lapangan langsung aktif.');
         $this->assertEquals($kepala->id, $spk->diinput_oleh);
-
-        // 4. Admin mengonfirmasi dan menilai SPK menjadi disetujui
-        $respVerif = $this->actingAs($admin)->post(route('spk.verifikasi', $spk), [
-            'tindakan' => 'setujui',
-            'catatan' => 'Diverifikasi dan disetujui oleh Admin.',
-        ]);
-        $respVerif->assertRedirect();
-        $spk->refresh();
-        $this->assertEquals(Spk::DISETUJUI, $spk->status_spk);
-        $this->assertEquals($admin->id, $spk->disetujui_oleh);
+        $this->assertNotNull($spk->tanggal_persetujuan);
 
         // Bersihkan data uji
         $spk->detail()->delete();

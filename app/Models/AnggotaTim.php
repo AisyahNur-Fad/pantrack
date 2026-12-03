@@ -23,6 +23,9 @@ class AnggotaTim extends Model
         'pengguna_id',
         'nama_anggota',
         'jabatan_tim',
+        'nama_bank',
+        'no_rekening',
+        'atas_nama_rekening',
         'tanggal_mulai',
         'tanggal_selesai',
     ];

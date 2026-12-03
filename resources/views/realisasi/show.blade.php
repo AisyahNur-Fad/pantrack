@@ -271,6 +271,25 @@
                                     $labelSt = \App\Models\DetailRealisasi::statusPekerjaan()[$st] ?? $st;
                                 @endphp
                                 <x-lencana :warna="$warnaSt" :teks="$labelSt" />
+                                @php
+                                    $stTagih = $item->status_penagihan ?? \App\Models\DetailRealisasi::TAGIH_SPK;
+                                @endphp
+                                @if ($stTagih === \App\Models\DetailRealisasi::TAGIH_PENDING)
+                                    <div class="mt-1"><x-lencana warna="emas" teks="Tunda Tagihan (Progres Lintas Bulan)" /></div>
+                                @elseif ($stTagih === \App\Models\DetailRealisasi::TAGIH_SELISIH_LUASAN)
+                                    <div class="mt-1"><x-lencana warna="biru" teks="Selisih Luasan" /></div>
+                                @endif
+                                @if (auth()->user()?->adalahAdmin() || auth()->user()?->adalahKepalaLapangan())
+                                    <form method="POST" action="{{ route('realisasi.detail.status-penagihan', $item) }}" class="mt-1">
+                                        @csrf
+                                        @method('PATCH')
+                                        <select name="status_penagihan" class="masukan" style="font-size: 11px; padding: 2px 6px;" onchange="this.form.submit()">
+                                            @foreach (\App\Models\DetailRealisasi::statusPenagihan() as $kTagih => $lTagih)
+                                                <option value="{{ $kTagih }}" @selected($stTagih === $kTagih)>{{ $lTagih }}</option>
+                                            @endforeach
+                                        </select>
+                                    </form>
+                                @endif
                             </td>
                             <td>{{ $item->keterangan_kendala ?: '—' }}</td>
                         </tr>

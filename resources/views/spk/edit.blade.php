@@ -108,6 +108,11 @@
                         @endfor
                     </select>
                 </x-field>
+
+                <x-field label="Status Kelayakan SPK" for="jenis_spk" :wajib="true" bantuan="Setiap SPK wajib terbit resmi sebelum pekerjaan dilaksanakan di lapangan.">
+                    <input type="hidden" name="jenis_spk" value="{{ \App\Models\Spk::JENIS_RESMI }}">
+                    <input type="text" id="jenis_spk" class="masukan" value="{{ \App\Models\Spk::jenisSpk()[\App\Models\Spk::JENIS_RESMI] }}" readonly>
+                </x-field>
             </div>
 
             <div class="grid-form">

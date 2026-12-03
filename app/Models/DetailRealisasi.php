@@ -8,6 +8,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** Detail pekerjaan per petak/tanggal pada laporan realisasi (tabel `detail_realisasi`). */
 class DetailRealisasi extends Model
 {
+    public const TAGIH_SPK = 'tagih_spk';
+    public const TAGIH_PENDING = 'pending';
+    public const TAGIH_SELISIH_LUASAN = 'selisih_luasan';
+
     protected $table = 'detail_realisasi';
 
     protected $fillable = [
@@ -19,6 +23,7 @@ class DetailRealisasi extends Model
         'luas_realisasi_ha',
         'perlu_mapping',
         'status_pekerjaan',
+        'status_penagihan',
         'keterangan_kendala',
         'tarif_per_ha',
         'tarif_mapping_per_ha',
@@ -45,6 +50,15 @@ class DetailRealisasi extends Model
             'proses_mapping' => 'Proses mapping',
             'menunggu_flight_mission' => 'Menunggu flight mission',
             'terkendala' => 'Terkendala',
+        ];
+    }
+
+    public static function statusPenagihan(): array
+    {
+        return [
+            self::TAGIH_SPK => 'Tagih Sesuai SPK',
+            self::TAGIH_PENDING => 'Tunda Tagihan (Progres Lintas Bulan)',
+            self::TAGIH_SELISIH_LUASAN => 'Selisih Luasan (Carry-Over)',
         ];
     }
 

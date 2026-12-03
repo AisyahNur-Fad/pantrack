@@ -18,8 +18,8 @@
                 Executive Overview: Pantau kinerja makro proyek perkebunan, efisiensi konsumsi BBM unit drone, tren pertumbuhan bulanan, serta pembagian hasil BAP resmi 80/15/5.
             </p>
             <a href="{{ route('ekspor.index') }}" class="sapaan-modern__aksi">
-                <i class="bi bi-file-earmark-spreadsheet"></i>
-                <span>Ekspor Laporan (Excel 7-Sheet)</span>
+                <i class="bi bi-file-earmark-bar-graph"></i>
+                <span>Laporan Operasional</span>
             </a>
         </div>
         <div class="sapaan-modern__grafik sembunyi-mobile">

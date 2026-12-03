@@ -216,6 +216,7 @@ class DatabaseSeeder extends Seeder
             ['nomor_drone' => '601', 'nama_drone' => 'PAB DL', 'tipe_drone' => 'T70P', 'keterangan' => null],
             ['nomor_drone' => '602', 'nama_drone' => 'PAB-WK', 'tipe_drone' => 'T25', 'keterangan' => null],
             ['nomor_drone' => '606', 'nama_drone' => 'PAB-LR', 'tipe_drone' => 'T25', 'keterangan' => null],
+            ['nomor_drone' => '607', 'nama_drone' => 'PAB-OKYK', 'tipe_drone' => 'T50', 'keterangan' => null],
             ['nomor_drone' => '608', 'nama_drone' => 'PAB-GK', 'tipe_drone' => 'T25P', 'keterangan' => null],
             ['nomor_drone' => '809', 'nama_drone' => 'PAB-AYA', 'tipe_drone' => 'T50', 'keterangan' => null],
             ['nomor_drone' => '906', 'nama_drone' => 'PAB-AKA', 'tipe_drone' => 'T25P', 'keterangan' => null],

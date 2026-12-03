@@ -547,9 +547,10 @@ class KatalogJenisPekerjaanDanVarianTest extends TestCase
         $this->assertGreaterThanOrEqual(7800000.00, $dataRekap['totalNilai']);
         $this->assertGreaterThanOrEqual(10.00, $dataRekap['totalLuasMapping']);
         $this->assertGreaterThanOrEqual(300000.00, $dataRekap['totalNilaiMapping']);
-        $this->assertEquals(round($dataRekap['totalNilai'] * 0.05, 2), round($dataRekap['adm5Persen'], 2));
-        $this->assertEquals(round($dataRekap['totalNilai'] * 0.15, 2), round($dataRekap['investor15Persen'], 2));
-        $this->assertEquals(round($dataRekap['totalNilai'] * 0.80, 2), round($dataRekap['hasilBersih80Persen'], 2));
+        $this->assertEquals(round($dataRekap['totalNilaiPokok'] * 0.05, 2), round($dataRekap['adm5Persen'], 2));
+        $this->assertEquals(round($dataRekap['totalNilaiPokok'] * 0.15, 2), round($dataRekap['investor15Persen'], 2));
+        $this->assertEquals(round(($dataRekap['totalNilaiPokok'] * 0.80) + $dataRekap['totalNilaiMapping'], 2), round($dataRekap['hasilBersih80Persen'], 2));
+        $this->assertEquals(round($dataRekap['totalNilaiMapping'], 2), round($dataRekap['totalKlaimMapping'], 2));
 
         // Cleanup
         $realisasi->detail()->delete();

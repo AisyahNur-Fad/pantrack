@@ -60,10 +60,17 @@
 
                     <x-field label="Peran Personil" for="peran_kru" :wajib="true" bantuan="Pilih jabatan kru untuk dialokasikan pada Slip Gaji.">
                         <select id="peran_kru" name="peran_kru" class="masukan @error('peran_kru') masukan--error @enderror" required>
-                            <option value="pilot" @selected(old('peran_kru', $kasbon?->peran_kru) === 'pilot')>Pilot Drone</option>
-                            <option value="helper" @selected(old('peran_kru', $kasbon?->peran_kru) === 'helper')>Helper 1 / Helper 2</option>
-                            <option value="pelangsir" @selected(old('peran_kru', $kasbon?->peran_kru) === 'pelangsir')>Pelangsir Air & Logistik</option>
-                            <option value="lainnya" @selected(old('peran_kru', $kasbon?->peran_kru) === 'lainnya')>Kru Lainnya</option>
+                            @foreach (\App\Models\KasbonPersonil::peranKru() as $kodePeran => $labelPeran)
+                                <option value="{{ $kodePeran }}" @selected(old('peran_kru', $kasbon?->peran_kru) === $kodePeran)>{{ $labelPeran }}</option>
+                            @endforeach
+                        </select>
+                    </x-field>
+
+                    <x-field label="Jenis Potongan Gaji" for="jenis_potongan" bantuan="Pilih Potongan Min Hasil Bulan Lalu bila menagih defisit gaji bulan sebelumnya.">
+                        <select id="jenis_potongan" name="jenis_potongan" class="masukan @error('jenis_potongan') masukan--error @enderror">
+                            @foreach (\App\Models\KasbonPersonil::jenisPotongan() as $kodePot => $labelPot)
+                                <option value="{{ $kodePot }}" @selected(old('jenis_potongan', $kasbon?->jenis_potongan ?? \App\Models\KasbonPersonil::POTONGAN_KASBON_CASH) === $kodePot)>{{ $labelPot }}</option>
+                            @endforeach
                         </select>
                     </x-field>
 

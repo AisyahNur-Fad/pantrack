@@ -15,9 +15,17 @@ class PengeluaranOperasionalUnit extends Model
     public const SPAREPART = 'sparepart';
     public const RANSUM_KANTIN = 'ransum_kantin';
     public const RENTAL_MOBIL = 'rental_mobil';
+    public const RENTAL_KETEK = 'rental_ketek';
     public const UPAH_LANGSIR = 'upah_langsir';
     public const BON_PRIBADI = 'bon_pribadi';
     public const LAIN_LAIN = 'lain_lain';
+    public const ANGSURAN_MOBIL = 'angsuran_mobil';
+    public const ASET = 'aset';
+    public const MAINTENANCE = 'maintenance';
+    public const UJROH = 'ujroh';
+
+    public const MODE_KANTIN_PATUNGAN = 'patungan';
+    public const MODE_KANTIN_PERORANGAN = 'perorangan';
 
     protected $table = 'pengeluaran_operasional_unit';
 
@@ -30,6 +38,12 @@ class PengeluaranOperasionalUnit extends Model
         'keterangan',
         'nominal',
         'nomor_bukti_pi',
+        'nama_vendor',
+        'bank_vendor',
+        'no_rekening_vendor',
+        'atas_nama_vendor',
+        'mode_pembebanan_kantin',
+        'target_personil_kantin',
         'lampiran_nota',
         'diinput_oleh',
     ];
@@ -41,6 +55,7 @@ class PengeluaranOperasionalUnit extends Model
             'nominal' => 'decimal:2',
             'periode_bulan' => 'integer',
             'periode_tahun' => 'integer',
+            'target_personil_kantin' => 'array',
         ];
     }
 
@@ -51,9 +66,22 @@ class PengeluaranOperasionalUnit extends Model
             self::SPAREPART => 'Sparepart & Suku Cadang Drone (Nomor PI)',
             self::RANSUM_KANTIN => 'Bon Ransum Katering & Kantin Distrik',
             self::RENTAL_MOBIL => 'Rental Mobil Operasional Tim',
+            self::RENTAL_KETEK => 'Rental Ketek / Ketinting (Perahu Air)',
             self::UPAH_LANGSIR => 'Upah Langsir Pupuk/Pestisida',
+            self::ANGSURAN_MOBIL => 'Angsuran Mobil Unit',
+            self::ASET => 'Aset / Pengadaan Peralatan Unit',
+            self::MAINTENANCE => 'Maintenance / Perawatan & Servis Unit',
+            self::UJROH => 'Ujroh / Fee Koordinasi Lapangan',
             self::BON_PRIBADI => 'Bon Keperluan Pribadi Owner/Terkait',
             self::LAIN_LAIN => 'Lain-lain',
+        ];
+    }
+
+    public static function modePembebananKantin(): array
+    {
+        return [
+            self::MODE_KANTIN_PATUNGAN => 'Patungan Kru (Dibagi Rata Peserta)',
+            self::MODE_KANTIN_PERORANGAN => 'Khusus Perorangan (1 Kru Tertentu)',
         ];
     }
 

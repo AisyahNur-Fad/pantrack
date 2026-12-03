@@ -248,6 +248,10 @@ class OperasionalRealistisSeeder extends Seeder
         // 8. Tim Drone 951 & Tim Drone 701
         $drone951 = Drone::where('nomor_drone', '951')->first();
         $drone701 = Drone::where('nomor_drone', '701')->first();
+        $realAgustusAktif = LaporanRealisasi::where('periode_bulan', 8)
+            ->where('periode_tahun', 2026)
+            ->where('nomor_laporan', 'like', 'REAL/AGT2026/%')
+            ->exists();
 
         $tim951 = null;
         if ($drone951) {
@@ -275,28 +279,32 @@ class OperasionalRealistisSeeder extends Seeder
 
         $tim701 = null;
         if ($drone701) {
-            $tim701 = Tim::firstOrCreate(
-                ['drone_id' => $drone701->id],
-                [
-                    'nama_tim' => 'Tim DSK - Drone 701 (Budi)',
-                    'distrik_id' => $distrikDsk->id,
-                    'kepala_tim_id' => $pilotBudi?->id,
-                    'tanggal_mulai' => '2026-01-01',
-                    'status_tim' => Tim::STATUS_AKTIF,
-                ]
-            );
+            if ($realAgustusAktif) {
+                $tim701 = Tim::where('drone_id', $drone701->id)->first();
+            } else {
+                $tim701 = Tim::firstOrCreate(
+                    ['drone_id' => $drone701->id],
+                    [
+                        'nama_tim' => 'Tim DSK - Drone 701 (Budi)',
+                        'distrik_id' => $distrikDsk->id,
+                        'kepala_tim_id' => $pilotBudi?->id,
+                        'tanggal_mulai' => '2026-01-01',
+                        'status_tim' => Tim::STATUS_AKTIF,
+                    ]
+                );
 
-            if ($pilotBudi) {
+                if ($pilotBudi) {
+                    AnggotaTim::firstOrCreate(
+                        ['tim_id' => $tim701->id, 'jabatan_tim' => AnggotaTim::PILOT],
+                        ['pengguna_id' => $pilotBudi->id, 'nama_anggota' => 'Budi Santoso', 'tanggal_mulai' => '2026-01-01']
+                    );
+                }
+
                 AnggotaTim::firstOrCreate(
-                    ['tim_id' => $tim701->id, 'jabatan_tim' => AnggotaTim::PILOT],
-                    ['pengguna_id' => $pilotBudi->id, 'nama_anggota' => 'Budi Santoso', 'tanggal_mulai' => '2026-01-01']
+                    ['tim_id' => $tim701->id, 'jabatan_tim' => AnggotaTim::CO_PILOT],
+                    ['pengguna_id' => null, 'nama_anggota' => 'Rahmat', 'tanggal_mulai' => '2026-01-01']
                 );
             }
-
-            AnggotaTim::firstOrCreate(
-                ['tim_id' => $tim701->id, 'jabatan_tim' => AnggotaTim::CO_PILOT],
-                ['pengguna_id' => null, 'nama_anggota' => 'Rahmat', 'tanggal_mulai' => '2026-01-01']
-            );
         }
 
         // 9. 12 Data SPK Riil (10 SPK Spreading DSK Sesuai BAP + 2 SPK Spraying DSR)
@@ -320,6 +328,10 @@ class OperasionalRealistisSeeder extends Seeder
 
         $spkModelMap = [];
         foreach ($daftarSpkData as $spkItem) {
+            $bulanSpk = (int) date('m', strtotime($spkItem['tgl']));
+            if ($realAgustusAktif && $bulanSpk === 8) {
+                continue;
+            }
             $spkRow = Spk::firstOrCreate(
                 ['nomor_spk' => $spkItem['nomor']],
                 [
@@ -431,7 +443,7 @@ class OperasionalRealistisSeeder extends Seeder
 
         // 11. LAPORAN REALISASI 2: Drone 701 (T50, Periode Agustus 2026, Distrik Sebangun Kranji / DSK)
         // Sesuai Rekap BAP Excel: 12 pengerjaan, total 248.00 Ha, nilai Rp 84.150.000
-        if ($tim701) {
+        if ($tim701 && ! $realAgustusAktif) {
             $lap701 = LaporanRealisasi::firstOrCreate(
                 ['nomor_laporan' => 'REAL/DSK/2026/08/701'],
                 [
@@ -500,6 +512,9 @@ class OperasionalRealistisSeeder extends Seeder
         ];
 
         foreach ($laporanTimLain as $lt) {
+            if ($realAgustusAktif && (int) $lt['bulan'] === 8) {
+                continue;
+            }
             $droneObj = Drone::where('nomor_drone', $lt['drone'])->first();
             if (! $droneObj) {
                 continue;
@@ -607,7 +622,7 @@ class OperasionalRealistisSeeder extends Seeder
         }
 
         // 14. TRANSAKSI BBM UNIT 701 (Agustus 2026)
-        if ($tim701) {
+        if ($tim701 && ! $realAgustusAktif) {
             $transaksiBbm701 = [
                 ['no' => 'TX-BBM/2026/08/701-01', 'tgl' => '2026-08-01', 'jenis' => TransaksiBbm::STOK_AWAL, 'liter' => 50.00, 'kep' => 'stok_masuk', 'ket' => 'Stok awal BBM Agustus unit 701'],
                 ['no' => 'TX-BBM/2026/08/701-02', 'tgl' => '2026-08-05', 'jenis' => TransaksiBbm::PENERIMAAN, 'liter' => 400.00, 'kep' => 'stok_masuk', 'ket' => 'Drop 2 drum Pertamax dari workshop BMH'],
@@ -654,7 +669,7 @@ class OperasionalRealistisSeeder extends Seeder
         ];
 
         foreach ($kasbonData as $kb) {
-            if (! $kb['tim']) {
+            if (! $kb['tim'] || ($realAgustusAktif && (int) $kb['bulan'] === 8)) {
                 continue;
             }
             KasbonPersonil::firstOrCreate(
@@ -690,7 +705,7 @@ class OperasionalRealistisSeeder extends Seeder
         ];
 
         foreach ($operasionalData as $op) {
-            if (! $op['tim']) {
+            if (! $op['tim'] || ($realAgustusAktif && (int) $op['bulan'] === 8)) {
                 continue;
             }
             PengeluaranOperasionalUnit::firstOrCreate(

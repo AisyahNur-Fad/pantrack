@@ -39,7 +39,7 @@ return [
             'judul' => 'Laporan & Keuangan',
             'item' => [
                 ['label' => 'Keuangan Unit Drone', 'route' => 'keuangan.index', 'pola' => 'keuangan.*', 'ikon' => 'bi-wallet2', 'peran' => [Peran::ADMIN, Peran::ATASAN]],
-                ['label' => 'Ekspor Excel (7-Sheet)', 'route' => 'ekspor.index', 'pola' => 'ekspor.*', 'ikon' => 'bi-file-earmark-excel', 'peran' => [Peran::ADMIN, Peran::ATASAN]],
+                ['label' => 'Laporan Operasional', 'route' => 'ekspor.index', 'pola' => 'ekspor.*', 'ikon' => 'bi-file-earmark-bar-graph', 'peran' => [Peran::ADMIN, Peran::ATASAN]],
             ],
         ],
         [

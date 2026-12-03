@@ -101,9 +101,9 @@ class DroneNamaMasterTest extends TestCase
         $drone->update(['nama_drone' => $namaAwal]);
     }
 
-    public function test_database_memiliki_33_unit_drone_resmi_dengan_nomor_tipe_dan_vendor_terpisah(): void
+    public function test_database_memiliki_34_unit_drone_resmi_dengan_nomor_tipe_dan_vendor_terpisah(): void
     {
-        $this->assertEquals(33, Drone::count());
+        $this->assertEquals(34, Drone::count());
 
         // Verifikasi unit 601 (Vendor PAB DL, Nomor 601, Tipe T70P)
         $drone601 = Drone::where('nomor_drone', '601')->first();
@@ -180,7 +180,7 @@ class DroneNamaMasterTest extends TestCase
         $this->assertStringContainsString('DTJ', (string) $tim711->distrik?->nama_distrik);
         $pilot711 = $tim711->anggota->firstWhere('jabatan_tim', AnggotaTim::PILOT);
         $this->assertNotNull($pilot711);
-        $this->assertStringContainsString('Jeksen', $pilot711->nama_anggota);
+        $this->assertStringContainsString('Jecksen', $pilot711->nama_anggota);
 
         // Verifikasi Tim DLH Drone 605
         $drone605 = Drone::where('nomor_drone', '605')->firstOrFail();

@@ -5,7 +5,7 @@
 @section('konten')
     <x-halaman-kepala
         judul="Keuangan & Bon Operasional Unit Drone"
-        deskripsi="Pencatatan kas operasional, suku cadang (sparepart), konsumsi ransum, dan kasbon kru lapangan untuk penyusunan laporan Excel 7-Sheet resmi."
+        deskripsi="Pencatatan kas operasional, suku cadang (sparepart), rental ketek, konsumsi ransum, dan kasbon kru lapangan untuk penyusunan laporan operasional unit resmi."
         ikon="bi-wallet2">
         <div class="flex gap-2">
             @if ($isTerkunci)
@@ -152,9 +152,9 @@
     {{-- Kartu Ringkasan Biaya Unit Periode Ini --}}
     <div class="grid-form mb-4">
         <div class="kartu kartu--pudar p-3">
-            <span class="teks-pudar teks-kecil d-block">Operasional Lapangan</span>
-            <strong class="teks-besar teks-utama">Rp {{ number_format($totalOperasional > 0 ? $totalOperasional : $totalBbmOtomatis, 0, ',', '.') }}</strong>
-            <small class="teks-pudar d-block mt-1">Solar BBM, belanja logistik, antar drone</small>
+            <span class="teks-pudar teks-kecil d-block">Operasional Lapangan &amp; BBM</span>
+            <strong class="teks-besar teks-utama">Rp {{ number_format($totalOperasional + $totalBbmOtomatis, 0, ',', '.') }}</strong>
+            <small class="teks-pudar d-block mt-1">Kas lapangan (Rp {{ number_format($totalOperasional, 0, ',', '.') }}) + BBM (Rp {{ number_format($totalBbmOtomatis, 0, ',', '.') }})</small>
         </div>
 
         <div class="kartu kartu--pudar p-3">
@@ -176,17 +176,55 @@
         </div>
 
         <div class="kartu kartu--pudar p-3">
-            <span class="teks-pudar teks-kecil d-block">Rental Mobil & Langsir</span>
-            <strong class="teks-besar" style="color: #7c3aed;">Rp {{ number_format($totalRentalMobil + $totalUpahLangsir, 0, ',', '.') }}</strong>
-            <small class="teks-pudar d-block mt-1">Sewa armada mobil & upah langsir</small>
+            <span class="teks-pudar teks-kecil d-block">Rental Mobil, Ketek & Langsir</span>
+            <strong class="teks-besar" style="color: #7c3aed;">Rp {{ number_format($totalRentalMobil + $totalRentalKetek + $totalUpahLangsir, 0, ',', '.') }}</strong>
+            <small class="teks-pudar d-block mt-1">Sewa mobil, perahu ketek, & upah langsir</small>
         </div>
 
         <div class="kartu kartu--pudar p-3">
-            <span class="teks-pudar teks-kecil d-block">Bon Keperluan Pribadi</span>
-            <strong class="teks-besar" style="color: #dc2626;">Rp {{ number_format($totalBonPribadi, 0, ',', '.') }}</strong>
-            <small class="teks-pudar d-block mt-1">Bon penarikan pribadi / lainnya</small>
+            <span class="teks-pudar teks-kecil d-block">Bon Pribadi & Lain-lain</span>
+            <strong class="teks-besar" style="color: #dc2626;">Rp {{ number_format($totalBonPribadi + $totalLainLain, 0, ',', '.') }}</strong>
+            <small class="teks-pudar d-block mt-1">Bon pribadi owner (Rp {{ number_format($totalBonPribadi, 0, ',', '.') }}) &amp; lain-lain (Rp {{ number_format($totalLainLain, 0, ',', '.') }})</small>
+        </div>
+
+        <div class="kartu kartu--pudar p-3">
+            <span class="teks-pudar teks-kecil d-block">Angsuran, Aset, Maint. &amp; Ujroh</span>
+            <strong class="teks-besar" style="color: #0f766e;">Rp {{ number_format($totalBiayaKhusus ?? 0, 0, ',', '.') }}</strong>
+            <small class="teks-pudar d-block mt-1">Angsuran (Rp {{ number_format($totalAngsuranMobil ?? 0, 0, ',', '.') }}), Aset (Rp {{ number_format($totalAset ?? 0, 0, ',', '.') }}), Maint. &amp; Ujroh (Rp {{ number_format(($totalMaintenance ?? 0) + ($totalUjroh ?? 0), 0, ',', '.') }})</small>
         </div>
     </div>
+
+    @if (($rekapVendorKantin ?? collect())->isNotEmpty())
+        <div class="kartu mb-4">
+            <div class="kartu__kepala flex-antara item-tengah">
+                <h3 class="kartu__judul"><i class="bi bi-shop teks-utama"></i> Direktori Tagihan Warung &amp; Kantin Periode Ini</h3>
+            </div>
+            <div class="tabel-bungkus">
+                <table class="tabel">
+                    <thead>
+                        <tr>
+                            <th>Nama Warung / Vendor</th>
+                            <th>Bank &amp; No. Rekening</th>
+                            <th>Atas Nama</th>
+                            <th class="angka">Jumlah Bon</th>
+                            <th class="angka">Total Tagihan (Rp)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($rekapVendorKantin as $vk)
+                            <tr>
+                                <td class="teks-tebal">{{ $vk['nama_vendor'] }}</td>
+                                <td>{{ trim(($vk['bank_vendor'] ?? '') . ' ' . ($vk['no_rekening_vendor'] ?? '')) ?: '—' }}</td>
+                                <td>{{ $vk['atas_nama_vendor'] ?: '—' }}</td>
+                                <td class="angka">{{ $vk['jumlah_transaksi'] }}</td>
+                                <td class="angka teks-tebal" style="color: #16a34a;">Rp {{ number_format($vk['total'], 0, ',', '.') }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
 
     {{-- Tabel 1: Rincian Pengeluaran Operasional Unit --}}
     <div class="kartu mb-4">
@@ -229,12 +267,21 @@
                                     'operasional_lapangan' => 'biru',
                                     'sparepart' => 'emas',
                                     'ransum_kantin' => 'hijau',
-                                    'rental_mobil', 'upah_langsir' => 'ungu',
+                                    'rental_mobil', 'rental_ketek', 'upah_langsir' => 'ungu',
+                                    'angsuran_mobil', 'aset', 'maintenance', 'ujroh' => 'emas',
                                     'bon_pribadi' => 'merah',
                                     default => 'abu',
                                 }" :teks="\App\Models\PengeluaranOperasionalUnit::kategoriBiaya()[$p->kategori_biaya] ?? $p->kategori_biaya" />
                             </td>
-                            <td class="teks-tebal">{{ $p->keterangan }}</td>
+                            <td class="teks-tebal">
+                                {{ $p->keterangan }}
+                                @if ($p->nama_vendor)
+                                    <div class="teks-kecil teks-pudar">Vendor: {{ $p->nama_vendor }} @if($p->no_rekening_vendor) ({{ $p->bank_vendor }} {{ $p->no_rekening_vendor }}) @endif</div>
+                                @endif
+                                @if ($p->kategori_biaya === 'ransum_kantin' && !empty($p->target_personil_kantin))
+                                    <div class="teks-kecil teks-utama">{{ ($p->mode_pembebanan_kantin === 'perorangan' ? 'Khusus: ' : 'Patungan: ') . implode(', ', $p->target_personil_kantin) }}</div>
+                                @endif
+                            </td>
                             <td>{{ $p->nomor_bukti_pi ?: '—' }}</td>
                             <td class="angka teks-tebal">Rp {{ number_format($p->nominal, 0, ',', '.') }}</td>
                             <td>
@@ -370,11 +417,16 @@
                         <tr>
                             <td class="teks-pudar">{{ $loop->iteration }}</td>
                             <td>{{ $k->tanggal_kasbon ? $k->tanggal_kasbon->translatedFormat('d M Y') : '-' }}</td>
-                            <td class="teks-tebal">{{ $k->nama_personil }}</td>
+                            <td class="teks-tebal">
+                                {{ $k->nama_personil }}
+                                @if (($k->jenis_potongan ?? 'kasbon_cash') === \App\Models\KasbonPersonil::POTONGAN_MIN_HASIL_BULAN_LALU)
+                                    <div class="teks-kecil" style="color: #dc2626;">Min Hasil Bulan Lalu</div>
+                                @endif
+                            </td>
                             <td>
                                 <x-lencana :warna="match($k->peran_kru) {
                                     'pilot' => 'hijau',
-                                    'helper' => 'biru',
+                                    'co_pilot', 'helper' => 'biru',
                                     'pelangsir' => 'emas',
                                     default => 'abu',
                                 }" :teks="\App\Models\KasbonPersonil::peranKru()[$k->peran_kru] ?? $k->peran_kru" />

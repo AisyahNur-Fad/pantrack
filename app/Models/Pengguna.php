@@ -21,6 +21,9 @@ class Pengguna extends Authenticatable
         'email',
         'kata_sandi',
         'nomor_telepon',
+        'nama_bank',
+        'no_rekening',
+        'atas_nama_rekening',
         'aktif',
     ];
 

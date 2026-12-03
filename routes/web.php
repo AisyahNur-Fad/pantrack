@@ -54,7 +54,7 @@ Route::middleware(['auth', 'aktif'])->group(function () {
     });
 
 
-    // --- Operasional: SPK (Kepala Lapangan membuat, Admin/Atasan menilai & konfirmasi) ---
+    // --- Operasional: SPK (Kepala Lapangan mencatat, tim lapangan mengerjakan) ---
     Route::middleware('peran:kepala_lapangan')->group(function () {
         Route::get('spk/create', [SpkController::class, 'create'])->name('spk.create');
         Route::post('spk', [SpkController::class, 'store'])->name('spk.store');
@@ -64,10 +64,9 @@ Route::middleware(['auth', 'aktif'])->group(function () {
         Route::post('spk/{spk}/selesai', [SpkController::class, 'selesai'])->name('spk.selesai');
     });
 
-    // Konfirmasi & Penilaian SPK: Khusus Admin & Atasan
-    Route::middleware('peran:admin,atasan')->group(function () {
-        Route::post('spk/{spk}/verifikasi', [SpkController::class, 'verifikasi'])->name('spk.verifikasi');
-    });
+    Route::patch('spk/{spk}/sahkan-resmi', [SpkController::class, 'sahkanResmi'])
+        ->middleware('peran:admin,kepala_lapangan')
+        ->name('spk.sahkan-resmi');
 
     Route::middleware('peran:admin,pekerja_lapangan,kepala_lapangan,atasan')->group(function () {
         Route::get('spk', [SpkController::class, 'index'])->name('spk.index');
@@ -97,6 +96,10 @@ Route::middleware(['auth', 'aktif'])->group(function () {
         Route::post('realisasi/{realisasi}/periksa', [LaporanRealisasiController::class, 'periksa'])
             ->middleware('peran:kepala_lapangan')
             ->name('realisasi.periksa');
+
+        Route::patch('realisasi/detail/{detail}/status-penagihan', [LaporanRealisasiController::class, 'ubahStatusPenagihan'])
+            ->middleware('peran:admin,kepala_lapangan')
+            ->name('realisasi.detail.status-penagihan');
     });
 
     // --- Operasional: Monitoring & Transaksi BBM (FR-16 s/d FR-21) -------------

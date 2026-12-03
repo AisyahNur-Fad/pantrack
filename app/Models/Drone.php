@@ -18,6 +18,7 @@ class Drone extends Model
     protected $fillable = [
         'nomor_drone',
         'nama_drone',
+        'nama_pemilik',
         'tipe_drone',
         'status_operasional',
         'catatan_perawatan',

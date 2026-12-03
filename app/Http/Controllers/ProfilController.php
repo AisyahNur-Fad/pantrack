@@ -45,6 +45,9 @@ class ProfilController extends Controller
                 Rule::unique('pengguna', 'email')->ignore($pengguna->id),
             ],
             'nomor_telepon' => ['nullable', 'regex:/^[0-9]+$/', 'min:8', 'max:20'],
+            'nama_bank' => ['nullable', 'string', 'max:80'],
+            'no_rekening' => ['nullable', 'string', 'max:60'],
+            'atas_nama_rekening' => ['nullable', 'string', 'max:120'],
         ], [
             'nama_pengguna.alpha_dash' => 'Nama pengguna hanya boleh berisi huruf, angka, tanda strip, dan garis bawah.',
             'nama_pengguna.unique' => 'Nama pengguna ini sudah digunakan oleh pengguna lain.',
