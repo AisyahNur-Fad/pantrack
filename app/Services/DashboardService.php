@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AnggotaTim;
 use App\Models\DetailRealisasi;
 use App\Models\Drone;
+use App\Models\EksporLaporan;
 use App\Models\KasbonPersonil;
 use App\Models\LaporanRealisasi;
 use App\Models\PengeluaranOperasionalUnit;
@@ -28,6 +29,8 @@ use Illuminate\Support\Facades\DB;
  */
 class DashboardService
 {
+    public function __construct(private readonly EksporExcelService $eksporService) {}
+
     /** @return array<string, mixed> */
     public function ringkasan(Pengguna $pengguna, int $bulan, int $tahun): array
     {
@@ -444,43 +447,88 @@ class DashboardService
         ];
     }
 
-    /** Data dashboard spesifik atasan / direksi (fokus executive summary, tren MoM, revenue mapping vs pokok, profit 80% BAP, rasio BBM/Ha, ekspor) */
+    /** Data dashboard spesifik atasan / direksi (fokus executive summary akurat per-unit, total keseluruhan, & antrean persetujuan laporan admin) */
     private function dataAtasan(Pengguna $pengguna, int $bulan, int $tahun): array
     {
-        $luasRealisasi = (float) $this->realisasiDisetujui(null, $bulan, $tahun)->sum('d.luas_realisasi_ha');
-        $totalNilai = $this->totalNilaiRealisasi(null, $bulan, $tahun);
+        $daftarTim = Tim::with(['drone', 'distrik', 'kepalaTim'])
+            ->where('status_tim', Tim::STATUS_AKTIF)
+            ->orderBy('id')
+            ->get();
 
-        // Hasil bersih 80% BAP resmi (investor 15%, adm 5%)
-        $hasilBersih80 = $totalNilai * 0.80;
-        $investor15 = $totalNilai * 0.15;
-        $admPt5 = $totalNilai * 0.05;
-
-        // Breakdown Nilai Pokok (Aplikasi) vs Mapping Add-on
-        $nilaiPokok = (float) $this->realisasiDisetujui(null, $bulan, $tahun)
-            ->sum(DB::raw('d.luas_realisasi_ha * d.tarif_per_ha'));
-        $nilaiMapping = (float) $this->realisasiDisetujui(null, $bulan, $tahun)
-            ->where('d.perlu_mapping', true)
-            ->sum(DB::raw('d.luas_realisasi_ha * d.tarif_mapping_per_ha'));
-        $persenMapping = $totalNilai > 0 ? round(($nilaiMapping / $totalNilai) * 100, 1) : 0;
-        $persenPokok = max(0, 100 - $persenMapping);
-
-        // Biaya Operasional Riil Unit (Operasional lapangan, sparepart, rental mobil, logistik)
-        $totalOperasionalRiil = (float) PengeluaranOperasionalUnit::where('periode_bulan', $bulan)
+        $daftarLaporanPeriode = EksporLaporan::with(['pengekspor', 'pengaju', 'penyetuju', 'tim.drone', 'drone', 'distrik'])
+            ->where('periode_bulan', $bulan)
             ->where('periode_tahun', $tahun)
-            ->where('kategori_biaya', '!=', PengeluaranOperasionalUnit::BON_PRIBADI)
-            ->sum('nominal');
+            ->where('opsi_harga', true)
+            ->whereNull('tanggal_mulai')
+            ->whereNull('tanggal_selesai')
+            ->orderByRaw("CASE status_persetujuan WHEN 'menunggu_persetujuan' THEN 1 WHEN 'perlu_revisi' THEN 2 WHEN 'draft' THEN 3 WHEN 'disetujui' THEN 4 ELSE 5 END")
+            ->latest('id')
+            ->get();
 
-        $totalBiayaBbm = (float) TransaksiBbm::whereMonth('tanggal_transaksi', $bulan)
-            ->whereYear('tanggal_transaksi', $tahun)
-            ->where('jenis_transaksi', 'keluar')
-            ->where('status_verifikasi', TransaksiBbm::TERVERIFIKASI)
-            ->sum('total_biaya');
+        $eksporTerbaruPerTim = $daftarLaporanPeriode->filter(fn ($e) => $e->tim_id !== null)->keyBy('tim_id');
 
-        // Estimasi Profit Bersih Unit (Hasil 80% BAP - Biaya operasional riil unit)
-        // Kasbon kru tidak dikurangkan dua kali karena merupakan uang muka yang dipotong langsung dari payroll/slip gaji kru
-        $biayaOperasionalKalkulasi = $totalOperasionalRiil > 0 ? $totalOperasionalRiil : $totalBiayaBbm;
-        $estimasiProfitBersih = max(0, $hasilBersih80 - $biayaOperasionalKalkulasi);
-        $marginProfitPersen = $hasilBersih80 > 0 ? round(($estimasiProfitBersih / $hasilBersih80) * 100, 1) : 0;
+        $totalNilai = 0.0;
+        $nilaiPokok = 0.0;
+        $nilaiMapping = 0.0;
+        $hasilBersih80 = 0.0;
+        $investor15 = 0.0;
+        $admPt5 = 0.0;
+        $totalPengeluaranBon = 0.0;
+        $totalGajiTimAll = 0.0;
+        $totalProfitBersih = 0.0;
+        $luasRealisasi = 0.0;
+        $luasTargetSpk = 0.0;
+
+        $rekapPerUnit = [];
+        $rekapUnitMap = [];
+
+        foreach ($daftarTim as $t) {
+            $rekap = $this->eksporService->siapkanDataRekapitulasi($bulan, $tahun, null, $t->id, null, null, true, $t->drone_id);
+
+            $totalNilai += (float) $rekap['totalNilai'];
+            $nilaiPokok += (float) $rekap['totalNilaiPokok'];
+            $nilaiMapping += (float) $rekap['totalNilaiMapping'];
+            $hasilBersih80 += (float) $rekap['hasilBersihPekerjaan'];
+            $investor15 += (float) $rekap['investor15Persen'];
+            $admPt5 += (float) $rekap['adm5Persen'];
+            $totalPengeluaranBon += (float) $rekap['totalPengeluaranBon'];
+            $totalGajiTimAll += (float) $rekap['totalGajiTim'];
+            $totalProfitBersih += (float) $rekap['profitBersihDrone'];
+            $luasRealisasi += (float) $rekap['totalLuasRealisasi'];
+            $luasTargetSpk += (float) $rekap['totalLuasSpk'];
+
+            $eksporUnit = $eksporTerbaruPerTim->get($t->id);
+            $ringkasUnit = [
+                'tim_id' => $t->id,
+                'nomor_drone' => $t->drone?->nomor_drone ?? '-',
+                'nama_tim' => $t->nama_tim,
+                'distrik' => $t->distrik?->kode_distrik ?? '-',
+                'pilot' => $t->kepalaTim?->nama_lengkap ?? '-',
+                'luas_realisasi' => (float) $rekap['totalLuasRealisasi'],
+                'total_pendapatan' => (float) $rekap['totalNilai'],
+                'hasil_bersih' => (float) $rekap['hasilBersihPekerjaan'],
+                'mapping' => (float) $rekap['totalNilaiMapping'],
+                'total_pengeluaran' => (float) $rekap['totalPengeluaranBon'],
+                'profit_bersih' => (float) $rekap['profitBersihDrone'],
+                'ekspor' => $eksporUnit,
+            ];
+            $rekapUnitMap[$t->id] = $ringkasUnit;
+
+            if ($ringkasUnit['luas_realisasi'] > 0 || $ringkasUnit['total_pengeluaran'] > 0 || $eksporUnit !== null) {
+                $rekapPerUnit[] = $ringkasUnit;
+            }
+        }
+
+        if ($luasTargetSpk <= 0) {
+            $luasTargetSpk = $this->luasTargetSpk(null, $bulan, $tahun);
+        }
+
+        $persenMapping = $totalNilai > 0 ? round(($nilaiMapping / $totalNilai) * 100, 1) : 0;
+        $persenPokok = $totalNilai > 0 ? max(0, round(100 - $persenMapping, 1)) : 100;
+
+        $hasilBersihTermasukMapping = $hasilBersih80 + $nilaiMapping;
+        $estimasiProfitBersih = max(0.0, $totalProfitBersih);
+        $marginProfitPersen = $hasilBersih80 > 0 ? round(($totalProfitBersih / $hasilBersih80) * 100, 1) : 0;
 
         $totalBbmLiter = (float) TransaksiBbm::whereMonth('tanggal_transaksi', $bulan)
             ->whereYear('tanggal_transaksi', $tahun)
@@ -489,8 +537,6 @@ class DashboardService
             ->sum('jumlah_liter');
 
         $rasioBbmPerHa = $luasRealisasi > 0 ? round($totalBbmLiter / $luasRealisasi, 2) : 0;
-
-        $luasTargetSpk = $this->luasTargetSpk(null, $bulan, $tahun);
         $persenKetercapaian = $luasTargetSpk > 0 ? min(100, round(($luasRealisasi / $luasTargetSpk) * 100)) : ($luasRealisasi > 0 ? 100 : 0);
 
         // Pertumbuhan Month-over-Month (MoM) dibandingkan bulan lalu
@@ -512,16 +558,28 @@ class DashboardService
         $prevRasioBbm = $prevLuasRealisasi > 0 ? round($prevTotalBbm / $prevLuasRealisasi, 2) : 0;
         $deltaRasioBbm = round($rasioBbmPerHa - $prevRasioBbm, 2);
 
+        $ringkasanApproval = [
+            'menunggu' => $daftarLaporanPeriode->where('status_persetujuan', EksporLaporan::STATUS_MENUNGGU)->count(),
+            'disetujui' => $daftarLaporanPeriode->where('status_persetujuan', EksporLaporan::STATUS_DISETUJUI)->count(),
+            'revisi' => $daftarLaporanPeriode->where('status_persetujuan', EksporLaporan::STATUS_PERLU_REVISI)->count(),
+            'draft' => $daftarLaporanPeriode->where('status_persetujuan', EksporLaporan::STATUS_DRAFT)->count(),
+            'total' => $daftarLaporanPeriode->count(),
+        ];
+
         return [
             'luasRealisasi' => $luasRealisasi,
             'totalNilai' => $totalNilai,
             'hasilBersih80' => $hasilBersih80,
+            'hasilBersihTermasukMapping' => $hasilBersihTermasukMapping,
             'investor15' => $investor15,
             'admPt5' => $admPt5,
             'nilaiPokok' => $nilaiPokok,
             'nilaiMapping' => $nilaiMapping,
             'persenPokok' => $persenPokok,
             'persenMapping' => $persenMapping,
+            'totalPengeluaranBon' => $totalPengeluaranBon,
+            'totalGajiTim' => $totalGajiTimAll,
+            'totalProfitBersih' => $totalProfitBersih,
             'estimasiProfitBersih' => $estimasiProfitBersih,
             'marginProfitPersen' => $marginProfitPersen,
             'totalBbmLiter' => $totalBbmLiter,
@@ -531,6 +589,10 @@ class DashboardService
             'pertumbuhanLuasMoM' => $pertumbuhanLuasMoM,
             'pertumbuhanHasilMoM' => $pertumbuhanHasilMoM,
             'deltaRasioBbm' => $deltaRasioBbm,
+            'rekapPerUnit' => $rekapPerUnit,
+            'rekapUnitMap' => $rekapUnitMap,
+            'daftarLaporanPeriode' => $daftarLaporanPeriode,
+            'ringkasanApproval' => $ringkasanApproval,
         ];
     }
 

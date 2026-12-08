@@ -49,34 +49,37 @@
 @endphp
 
 @section('konten')
-<div class="dasbor-grid animasi-masuk">
+@php
+    $isAdminView = $pengguna->adalahAdmin();
+@endphp
+<div class="{{ $isAdminView ? 'dasbor-penuh' : 'dasbor-grid' }} animasi-masuk">
 
     {{-- ==================== KOLOM KIRI (UTAMA) ==================== --}}
-    <div class="dasbor-utama">
+    <div class="dasbor-utama" @if ($isAdminView) style="width: 100%;" @endif>
 
         {{-- Partial Dashboard Sesuai Peran Pengguna --}}
         @if ($pengguna->adalahPekerjaLapangan())
             @include('dashboard.partials.pekerja')
         @elseif ($pengguna->adalahKepalaLapangan())
             @include('dashboard.partials.kepala')
-        @elseif ($pengguna->adalahAdmin())
+        @elseif ($isAdminView)
             @include('dashboard.partials.admin')
         @else
             @include('dashboard.partials.atasan')
         @endif
 
-        {{-- Banner Aksi Bawah Ekspor (Semua Peran Kecuali Pekerja) --}}
-        @if (!$pengguna->adalahPekerjaLapangan())
+        {{-- Banner Aksi Bawah Ekspor (Untuk Kepala & Atasan) --}}
+        @if (!$pengguna->adalahPekerjaLapangan() && !$isAdminView)
             <div class="banner-tujuan">
                 <div class="banner-tujuan__kiri">
                     <div class="banner-tujuan__ikon"><i class="bi bi-file-earmark-bar-graph"></i></div>
                     <div>
-                        <div class="banner-tujuan__judul">Laporan Operasional Unit Drone</div>
+                        <div class="banner-tujuan__judul">{{ $pengguna->adalahAtasan() ? 'Laporan & Persetujuan Atasan' : 'Laporan Operasional Unit Drone' }}</div>
                         <div class="banner-tujuan__sub">Rekapitulasi operasional dan finansial per unit drone mencakup realisasi kerja, BBM, kas operasional, slip gaji kru, dan BAP resmi.</div>
                     </div>
                 </div>
-                <a href="{{ route('ekspor.index') }}" class="banner-tujuan__tombol">
-                    <span>Buka Laporan</span>
+                <a href="{{ $pengguna->adalahAtasan() ? route('atasan.laporan.index') : route('ekspor.index') }}" class="banner-tujuan__tombol">
+                    <span>{{ $pengguna->adalahAtasan() ? 'Cek Status & Approve' : 'Buka Laporan' }}</span>
                     <i class="bi bi-arrow-right"></i>
                 </a>
             </div>
@@ -84,10 +87,12 @@
 
     </div>
 
-    {{-- ==================== KOLOM KANAN (SIDEBAR WIDGETS) ==================== --}}
-    <div class="dasbor-samping">
-        @include('dashboard.partials.sidebar-info')
-    </div>
+    {{-- ==================== KOLOM KANAN (SIDEBAR WIDGETS NON-ADMIN) ==================== --}}
+    @if (!$isAdminView)
+        <div class="dasbor-samping">
+            @include('dashboard.partials.sidebar-info')
+        </div>
+    @endif
 
 </div>
 @endsection

@@ -4,7 +4,7 @@
         <h3 class="kartu-modern__judul">
             <i class="bi bi-fuel-pump text-emerald-700"></i> Stok BBM per Tim
         </h3>
-        @if (!$pengguna->adalahPekerjaLapangan())
+        @if (!$pengguna->adalahPekerjaLapangan() && !$pengguna->adalahAtasan())
             <a href="{{ route('bbm.index') }}" class="text-xs font-bold text-emerald-700 hover:underline">Kelola →</a>
         @endif
     </div>
@@ -91,21 +91,21 @@
                 <span class="tautan-cepat-item__label">Drone</span>
             </a>
         @else
-            <a href="{{ route('ekspor.index') }}" class="tautan-cepat-item tautan-cepat-item--hijau" title="Laporan Operasional">
-                <div class="tautan-cepat-item__ikon"><i class="bi bi-file-earmark-bar-graph"></i></div>
-                <span class="tautan-cepat-item__label">Laporan</span>
+            <a href="{{ route('lampiran.cek') }}" class="tautan-cepat-item tautan-cepat-item--hijau" title="Cek Lampiran Kapan Pun">
+                <div class="tautan-cepat-item__ikon"><i class="bi bi-clipboard2-check"></i></div>
+                <span class="tautan-cepat-item__label">Lampiran</span>
             </a>
-            <a href="{{ route('keuangan.index') }}" class="tautan-cepat-item tautan-cepat-item--biru" title="Laporan Keuangan Unit">
-                <div class="tautan-cepat-item__ikon"><i class="bi bi-cash-stack"></i></div>
-                <span class="tautan-cepat-item__label">Keuangan</span>
+            <a href="{{ route('atasan.laporan.index', ['status' => 'belum_disetujui']) }}" class="tautan-cepat-item tautan-cepat-item--kuning" title="Laporan Belum Disetujui">
+                <div class="tautan-cepat-item__ikon"><i class="bi bi-hourglass-split"></i></div>
+                <span class="tautan-cepat-item__label">Belum Acc</span>
             </a>
-            <a href="{{ route('realisasi.index') }}" class="tautan-cepat-item tautan-cepat-item--kuning" title="Realisasi Lapangan">
-                <div class="tautan-cepat-item__ikon"><i class="bi bi-clipboard2-data"></i></div>
-                <span class="tautan-cepat-item__label">Realisasi</span>
+            <a href="{{ route('atasan.laporan.index', ['status' => 'disetujui']) }}" class="tautan-cepat-item tautan-cepat-item--biru" title="Laporan Sudah Disetujui">
+                <div class="tautan-cepat-item__ikon"><i class="bi bi-patch-check"></i></div>
+                <span class="tautan-cepat-item__label">Disetujui</span>
             </a>
-            <a href="{{ route('spk.index') }}" class="tautan-cepat-item tautan-cepat-item--ungu" title="Daftar SPK">
-                <div class="tautan-cepat-item__ikon"><i class="bi bi-file-earmark-text"></i></div>
-                <span class="tautan-cepat-item__label">SPK</span>
+            <a href="{{ route('atasan.laporan.index') }}" class="tautan-cepat-item tautan-cepat-item--ungu" title="Semua Laporan Bulanan">
+                <div class="tautan-cepat-item__ikon"><i class="bi bi-file-earmark-check"></i></div>
+                <span class="tautan-cepat-item__label">Semua Lap</span>
             </a>
         @endif
     </div>

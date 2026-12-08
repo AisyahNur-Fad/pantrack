@@ -237,4 +237,109 @@
         div.textContent = str;
         return div.innerHTML;
     }
+
+    /* --- Tabel Lebar: Scrollbar Atas Sinkron, Panah Geser Cepat, & Klik-Seret --- */
+    function inisialisasiScrollTabel() {
+        document.querySelectorAll('.tabel-bungkus').forEach(function (bungkus) {
+            if (bungkus.dataset.scrollInit === '1') return;
+            bungkus.dataset.scrollInit = '1';
+
+            const tabel = bungkus.querySelector('table');
+            if (!tabel) return;
+
+            const bilah = document.createElement('div');
+            bilah.className = 'tabel-scroll-kontrol';
+            bilah.innerHTML =
+                '<button type="button" class="tabel-scroll-btn" data-geser="-260" title="Geser tabel ke kiri" aria-label="Geser tabel ke kiri"><i class="bi bi-chevron-left"></i></button>' +
+                '<div class="tabel-scroll-atas" aria-hidden="true"><div class="tabel-scroll-atas__spacer"></div></div>' +
+                '<button type="button" class="tabel-scroll-btn" data-geser="260" title="Geser tabel ke kanan" aria-label="Geser tabel ke kanan"><i class="bi bi-chevron-right"></i></button>' +
+                '<span class="tabel-scroll-hint sembunyi-mobile"><i class="bi bi-arrows-expand-vertical" style="transform: rotate(90deg); display: inline-block;"></i> Geser / seret tabel</span>';
+
+            bungkus.parentNode.insertBefore(bilah, bungkus);
+
+            const trackAtas = bilah.querySelector('.tabel-scroll-atas');
+            const spacer = bilah.querySelector('.tabel-scroll-atas__spacer');
+            let sedangSync = false;
+
+            function segarkanStatus() {
+                const meluap = bungkus.scrollWidth > bungkus.clientWidth + 2;
+                bungkus.classList.toggle('tabel-bungkus--meluap', meluap);
+                bilah.classList.toggle('tabel-scroll-kontrol--aktif', meluap);
+                if (meluap) {
+                    spacer.style.width = bungkus.scrollWidth + 'px';
+                    trackAtas.scrollLeft = bungkus.scrollLeft;
+                }
+            }
+
+            trackAtas.addEventListener('scroll', function () {
+                if (sedangSync) return;
+                sedangSync = true;
+                bungkus.scrollLeft = trackAtas.scrollLeft;
+                sedangSync = false;
+            });
+
+            bungkus.addEventListener('scroll', function () {
+                if (sedangSync) return;
+                sedangSync = true;
+                trackAtas.scrollLeft = bungkus.scrollLeft;
+                sedangSync = false;
+            });
+
+            bilah.querySelectorAll('.tabel-scroll-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    const delta = parseInt(btn.dataset.geser || '0', 10);
+                    bungkus.scrollBy({ left: delta, behavior: 'smooth' });
+                });
+            });
+
+            bungkus.addEventListener('wheel', function (e) {
+                if (!bungkus.classList.contains('tabel-bungkus--meluap')) return;
+                if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+                    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+                    bungkus.scrollLeft += delta;
+                    e.preventDefault();
+                }
+            }, { passive: false });
+
+            // Klik tahan & seret untuk menggeser tabel secara horizontal
+            let sedangSeret = false;
+            let titikAwalX = 0;
+            let scrollAwal = 0;
+
+            bungkus.addEventListener('mousedown', function (e) {
+                if (e.button !== 0 || !bungkus.classList.contains('tabel-bungkus--meluap')) return;
+                if (e.target.closest('a, button, input, select, textarea, label, form')) return;
+                sedangSeret = true;
+                titikAwalX = e.pageX - bungkus.offsetLeft;
+                scrollAwal = bungkus.scrollLeft;
+                bungkus.classList.add('tabel-bungkus--menyeret');
+            });
+
+            window.addEventListener('mousemove', function (e) {
+                if (!sedangSeret) return;
+                const x = e.pageX - bungkus.offsetLeft;
+                bungkus.scrollLeft = scrollAwal - (x - titikAwalX);
+            });
+
+            window.addEventListener('mouseup', function () {
+                if (!sedangSeret) return;
+                sedangSeret = false;
+                bungkus.classList.remove('tabel-bungkus--menyeret');
+            });
+
+            if (typeof ResizeObserver !== 'undefined') {
+                const ro = new ResizeObserver(segarkanStatus);
+                ro.observe(bungkus);
+                ro.observe(tabel);
+            }
+            window.addEventListener('resize', segarkanStatus);
+            segarkanStatus();
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', inisialisasiScrollTabel);
+    } else {
+        inisialisasiScrollTabel();
+    }
 })();

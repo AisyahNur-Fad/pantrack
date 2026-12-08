@@ -142,17 +142,25 @@
                                   required>{{ old('keterangan', $pengeluaran?->keterangan) }}</textarea>
                     </x-field>
 
-                    <x-field label="Lampiran Struk / Nota (Opsional)" for="lampiran_nota" bantuan="Unggah foto kuitansi atau file nota (JPG, PNG, PDF maks 5MB).">
+                    <x-field label="Lampiran Struk / Nota (Opsional)" for="lampiran_nota" bantuan="Unggah foto kuitansi atau file nota (JPG, PNG, PDF maks 5MB). Gambar nota hanya tampil di website untuk verifikasi admin.">
                         <input type="file" id="lampiran_nota" name="lampiran_nota"
                                accept=".jpg,.jpeg,.png,.pdf"
                                class="masukan @error('lampiran_nota') masukan--error @enderror">
-                        @if ($pengeluaran?->lampiran_nota)
-                            <div class="mt-2">
-                                <a href="{{ asset('storage/' . $pengeluaran->lampiran_nota) }}" target="_blank" class="tautan-aksi">
-                                    <i class="bi bi-file-earmark-check"></i> Lihat Nota Tersimpan Sebelumnya
+                        @php
+                            $notaSavedPath = $pengeluaran?->lampiran_nota;
+                            $notaSavedIsImg = $notaSavedPath && preg_match('/\.(jpg|jpeg|png|webp)$/i', $notaSavedPath);
+                        @endphp
+                        <div id="wadah-pratinjau-nota" class="mt-2" style="{{ $notaSavedPath ? '' : 'display: none;' }}">
+                            <img id="img-pratinjau-nota"
+                                 src="{{ $notaSavedIsImg ? asset('storage/' . $notaSavedPath) : '' }}"
+                                 alt="Pratinjau Nota"
+                                 style="{{ $notaSavedIsImg ? 'max-height: 180px; border-radius: 8px; border: 1px solid #cbd5e1; margin-bottom: 0.4rem; display: block;' : 'display: none;' }}">
+                            @if ($notaSavedPath)
+                                <a href="{{ asset('storage/' . $notaSavedPath) }}" target="_blank" class="tautan-aksi">
+                                    <i class="bi bi-file-earmark-check"></i> Buka Nota Tersimpan Sebelumnya
                                 </a>
-                            </div>
-                        @endif
+                            @endif
+                        </div>
                     </x-field>
                 </div>
 
@@ -214,6 +222,26 @@
             if (timEl) {
                 timEl.addEventListener('change', renderKruKantin);
                 renderKruKantin();
+            }
+
+            const inputNota = document.getElementById('lampiran_nota');
+            const wadahNota = document.getElementById('wadah-pratinjau-nota');
+            const imgNota = document.getElementById('img-pratinjau-nota');
+            if (inputNota && wadahNota && imgNota) {
+                inputNota.addEventListener('change', function () {
+                    const file = this.files && this.files[0];
+                    if (!file || !file.type.startsWith('image/')) {
+                        imgNota.style.display = 'none';
+                        return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = function (ev) {
+                        imgNota.src = ev.target.result;
+                        imgNota.style.cssText = 'max-height: 180px; border-radius: 8px; border: 1px solid #cbd5e1; margin-bottom: 0.4rem; display: block;';
+                        wadahNota.style.display = 'block';
+                    };
+                    reader.readAsDataURL(file);
+                });
             }
         });
     </script>

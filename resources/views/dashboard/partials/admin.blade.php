@@ -4,95 +4,49 @@
     $maxDistrikHa = max(1, $distrikList->max(fn ($d) => max($d->luas_target, $d->luas_realisasi)));
     $anomaliBbm = $admin['anomaliBbm'] ?? [];
     $droneServis = $admin['droneMendekatiServis'] ?? collect();
+    $spkMenunggu = (int) ($ringkasan['menunggu']['spk'] ?? 0);
+    $bbmMenunggu = (int) ($ringkasan['menunggu']['bbm'] ?? 0);
+    $isTerkunci = (bool) ($admin['isTerkunci'] ?? false);
+
+    $safetyRatio = $admin['kasbonSafetyRatio'] ?? 0;
+    $safetyStatus = $admin['kasbonSafetyStatus'] ?? 'aman';
+    $badgeColor = match($safetyStatus) {
+        'aman' => 'badge--hijau',
+        'waspada' => 'badge--kuning',
+        default => 'badge--merah',
+    };
+    $statusLabel = match($safetyStatus) {
+        'aman' => 'Rasio Kasbon Aman (≤ 40%)',
+        'waspada' => 'Rasio Kasbon Waspada (40-70%)',
+        default => 'Rasio Kasbon Kritis (> 70%)',
+    };
 @endphp
 
-<div class="dasbor-baris-atas">
-    {{-- Welcome Banner Admin --}}
-    <div class="sapaan-modern">
-        <div class="sapaan-modern__konten">
-            <span class="sapaan-modern__peran">
-                <i class="bi bi-person-badge"></i> {{ $pengguna->label_peran }}
-            </span>
-            <h1 class="sapaan-modern__judul">{{ $sapaanWaktu }}, {{ $pengguna->nama_lengkap }}! ☀️</h1>
-            <p class="sapaan-modern__deskripsi">
-                Kelola verifikasi transaksi BBM, kasbon personil kru, keuangan operasional unit drone, dan pembukuan bulanan sebelum ekspor.
-            </p>
-            <a href="{{ route('keuangan.index') }}" class="sapaan-modern__aksi">
-                <i class="bi bi-wallet2"></i>
-                <span>Buka Keuangan Unit</span>
-            </a>
-        </div>
-        <div class="sapaan-modern__grafik sembunyi-mobile">
-            <svg width="140" height="120" viewBox="0 0 160 140" fill="none">
-                <rect x="30" y="30" width="100" height="80" rx="16" fill="#14513f" />
-                <rect x="40" y="40" width="80" height="60" rx="10" fill="#1b6b52" />
-                <circle cx="80" cy="70" r="14" fill="#34ab83" />
-                <path d="M72 70 L78 76 L90 64" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-        </div>
+{{-- 1. Header Periode Ringkas --}}
+<div class="admin-kepala-bar">
+    <div class="admin-kepala-judul-grup">
+        <h1 class="admin-kepala-judul">Ringkasan Finansial &amp; Operasional</h1>
+        <p class="admin-kepala-sub">
+            {{ $sapaanWaktu }}, <strong>{{ $pengguna->nama_lengkap }}</strong> &middot; Pemantauan periode <strong>{{ $periode }}</strong>
+        </p>
     </div>
 
-    {{-- Antrean Tindakan Cepat Admin --}}
-    <div class="antrean-grid">
-        <a href="{{ route('spk.index', ['status' => 'menunggu_persetujuan']) }}" class="kartu-antrean kartu-antrean--kuning" title="Konfirmasi & Penilaian SPK dari Kepala Lapangan">
-            <div>
-                <div class="kartu-antrean__ikon"><i class="bi bi-file-earmark-check"></i></div>
-                <div class="kartu-antrean__label">SPK Menunggu</div>
-                <div class="kartu-antrean__nilai">{{ $ringkasan['menunggu']['spk'] }}</div>
-            </div>
-            <div class="kartu-antrean__tautan">Nilai & Konfirmasi <i class="bi bi-chevron-right"></i></div>
-        </a>
-
-        <a href="{{ route('bbm.index', ['status_verifikasi' => 'menunggu']) }}" class="kartu-antrean kartu-antrean--merah" title="Verifikasi Transaksi BBM">
-            <div>
-                <div class="kartu-antrean__ikon"><i class="bi bi-fuel-pump"></i></div>
-                <div class="kartu-antrean__label">BBM Menunggu</div>
-                <div class="kartu-antrean__nilai">{{ $ringkasan['menunggu']['bbm'] }}</div>
-            </div>
-            <div class="kartu-antrean__tautan">Verifikasi Sekarang <i class="bi bi-chevron-right"></i></div>
-        </a>
-
-        <a href="{{ route('keuangan.index') }}" class="kartu-antrean kartu-antrean--kuning" title="Kasbon Kru Belum Lunas">
-            <div>
-                <div class="kartu-antrean__ikon"><i class="bi bi-cash-stack"></i></div>
-                <div class="kartu-antrean__label">Kasbon Belum Lunas</div>
-                <div class="kartu-antrean__nilai" style="font-size: 16px;">Rp {{ number_format($admin['kasbonBelumLunas'] ?? 0, 0, ',', '.') }}</div>
-            </div>
-            <div class="kartu-antrean__tautan">Kelola Kasbon <i class="bi bi-chevron-right"></i></div>
-        </a>
-
-        <div class="kartu-antrean kartu-antrean--biru">
-            <div>
-                <div class="kartu-antrean__ikon"><i class="bi bi-lock"></i></div>
-                <div class="kartu-antrean__label">Periode Buku</div>
-                <div class="kartu-antrean__nilai" style="font-size: 16px;">{{ ($admin['isTerkunci'] ?? false) ? 'Terkunci' : 'Terbuka' }}</div>
-            </div>
-            <div class="kartu-antrean__tautan"><span class="badge {{ ($admin['isTerkunci'] ?? false) ? 'text-rose-600' : 'text-emerald-700' }}">{{ ($admin['isTerkunci'] ?? false) ? 'Closed' : 'Active' }}</span></div>
-        </div>
+    <div class="admin-kontrol-kanan">
+        <form method="GET" class="filter-periode-modern">
+            <select name="bulan" data-kirim-otomatis aria-label="Bulan">
+                @foreach (range(1, 12) as $b)
+                    <option value="{{ $b }}" @selected($b === $bulan)>{{ $namaBulan($b) }}</option>
+                @endforeach
+            </select>
+            <span class="teks-pudar">/</span>
+            <select name="tahun" data-kirim-otomatis aria-label="Tahun">
+                @foreach (range(now()->year + 1, now()->year - 5) as $t)
+                    <option value="{{ $t }}" @selected($t === $tahun)>{{ $t }}</option>
+                @endforeach
+            </select>
+            <button type="submit" class="tombol-filter"><i class="bi bi-funnel"></i> Terapkan</button>
+        </form>
     </div>
-</div>
-
-{{-- Header Bagian Periode & Form Filter --}}
-<div class="dasbor-bagian-kepala">
-    <div>
-        <h2 class="dasbor-bagian-judul">Ringkasan Finansial & Operasional</h2>
-        <p class="dasbor-bagian-sub">Rangkuman biaya, BBM, dan aset periode <strong>{{ $periode }}</strong></p>
-    </div>
-
-    <form method="GET" class="filter-periode-modern">
-        <select name="bulan" data-kirim-otomatis aria-label="Bulan">
-            @foreach (range(1, 12) as $b)
-                <option value="{{ $b }}" @selected($b === $bulan)>{{ $namaBulan($b) }}</option>
-            @endforeach
-        </select>
-        <span class="teks-pudar">/</span>
-        <select name="tahun" data-kirim-otomatis aria-label="Tahun">
-            @foreach (range(now()->year + 1, now()->year - 5) as $t)
-                <option value="{{ $t }}" @selected($t === $tahun)>{{ $t }}</option>
-            @endforeach
-        </select>
-        <button type="submit" class="tombol-filter"><i class="bi bi-funnel"></i> Terapkan</button>
-    </form>
 </div>
 
 {{-- Peringatan Radar Anomali Konsumsi BBM (> 1.50 L/Ha) --}}
@@ -101,13 +55,13 @@
         <div class="kartu-peringatan-klasik__kepala">
             <h3 class="kartu-peringatan-klasik__judul text-rose-800">
                 <i class="bi bi-shield-exclamation text-rose-600"></i>
-                Radar Anomali Rasio BBM: {{ count($anomaliBbm) }} Tim Melebihi Batas Wajar (> 1.50 L/Ha)
+                Radar Anomali Rasio BBM: {{ count($anomaliBbm) }} Tim Melebihi Batas Wajar (&gt; 1.50 L/Ha)
             </h3>
             <span class="badge badge--merah">Perhatian Finansial</span>
         </div>
         <div class="kartu-peringatan-klasik__badan">
             <p class="text-xs text-rose-800 mb-3 font-medium">
-                Tim-tim berikut terdeteksi menggunakan bahan bakar genset di atas standar normal (1.20 L/Ha). Disarankan untuk mengecek kondisi genset atau memverifikasi bukti struk bon BBM:
+                Tim berikut terdeteksi menggunakan bahan bakar genset di atas standar normal (1.20 L/Ha). Periksa kondisi genset atau verifikasi ulang bukti struk BBM:
             </p>
             <div class="grid-kolom-2">
                 @foreach ($anomaliBbm as $anomali)
@@ -129,230 +83,161 @@
     </div>
 @endif
 
-{{-- 6 KPI Metrik Admin --}}
-<div class="kpi-grid">
-    <div class="kartu-kpi kartu-kpi--kuning">
-        <div class="kartu-kpi__atas">
-            <div class="kartu-kpi__ikon-box"><i class="bi bi-cash-coin"></i></div>
-            <span class="kartu-kpi__tag">Nilai Pekerjaan</span>
+{{-- 3. Baris 6 Kartu KPI Seimbang dalam 1 Baris Penuh --}}
+<div class="admin-kpi-6">
+    <a href="{{ route('ekspor.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="admin-kpi-kartu">
+        <div class="admin-kpi-kartu__atas">
+            <span class="admin-kpi-kartu__label">Total Nilai Pekerjaan</span>
+            <span class="admin-kpi-kartu__ikon" style="background: #fef3c7; color: #b45309;"><i class="bi bi-cash-coin"></i></span>
         </div>
-        <div>
-            <div class="kartu-kpi__label">Total Nilai Pekerjaan</div>
-            <div class="kartu-kpi__nilai" style="font-size: 20px;">Rp {{ number_format($ringkasan['totalNilaiRealisasi'] ?? 0, 0, ',', '.') }}</div>
+        <div class="admin-kpi-kartu__nilai">Rp {{ number_format($ringkasan['totalNilaiRealisasi'] ?? 0, 0, ',', '.') }}</div>
+        <div class="admin-kpi-kartu__sub" style="color: #05875a; font-weight: 600;">
+            {{ $format($ringkasan['luasRealisasi']) }} Ha disetujui
         </div>
-        <div class="kartu-kpi__bawah">
-            <div class="kartu-kpi__keterangan"><span>Pendapatan kotor unit</span><i class="bi bi-calculator"></i></div>
-            <div class="kartu-kpi__progres"><div class="kartu-kpi__progres-isi" style="width: 80%;"></div></div>
-        </div>
-    </div>
+    </a>
 
-    <div class="kartu-kpi kartu-kpi--abu">
-        <div class="kartu-kpi__atas">
-            <div class="kartu-kpi__ikon-box"><i class="bi bi-wallet"></i></div>
-            <span class="kartu-kpi__tag">Bon Operasional</span>
+    <a href="{{ route('keuangan.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="admin-kpi-kartu">
+        <div class="admin-kpi-kartu__atas">
+            <span class="admin-kpi-kartu__label">Pengeluaran Bon Unit</span>
+            <span class="admin-kpi-kartu__ikon" style="background: #f1f5f9; color: #475569;"><i class="bi bi-receipt"></i></span>
         </div>
-        <div>
-            <div class="kartu-kpi__label">Pengeluaran Bon Unit</div>
-            <div class="kartu-kpi__nilai" style="font-size: 20px;">Rp {{ number_format($admin['totalPengeluaranBon'] ?? 0, 0, ',', '.') }}</div>
-        </div>
-        <div class="kartu-kpi__bawah">
-            <div class="kartu-kpi__keterangan"><span>Rental, sparepart, logistik</span><i class="bi bi-receipt"></i></div>
-            <div class="kartu-kpi__progres"><div class="kartu-kpi__progres-isi" style="width: 60%;"></div></div>
-        </div>
-    </div>
+        <div class="admin-kpi-kartu__nilai">Rp {{ number_format($admin['totalPengeluaranBon'] ?? 0, 0, ',', '.') }}</div>
+        <div class="admin-kpi-kartu__sub">Rental, sparepart &amp; ops</div>
+    </a>
 
-    <div class="kartu-kpi kartu-kpi--biru">
-        <div class="kartu-kpi__atas">
-            <div class="kartu-kpi__ikon-box"><i class="bi bi-person-lines-fill"></i></div>
-            <span class="kartu-kpi__tag">Kasbon Periode</span>
+    <a href="{{ route('keuangan.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="admin-kpi-kartu">
+        <div class="admin-kpi-kartu__atas">
+            <span class="admin-kpi-kartu__label">Kasbon Belum Lunas</span>
+            <span class="admin-kpi-kartu__ikon" style="background: #eff6ff; color: #2563eb;"><i class="bi bi-person-lines-fill"></i></span>
         </div>
-        <div>
-            <div class="kartu-kpi__label">Total Kasbon Periode Ini</div>
-            <div class="kartu-kpi__nilai" style="font-size: 20px;">Rp {{ number_format($admin['totalKasbonPeriode'] ?? 0, 0, ',', '.') }}</div>
-        </div>
-        <div class="kartu-kpi__bawah">
-            <div class="kartu-kpi__keterangan"><span>Pinjaman kru tercatat</span><i class="bi bi-cash"></i></div>
-            <div class="kartu-kpi__progres"><div class="kartu-kpi__progres-isi" style="width: 50%;"></div></div>
-        </div>
-    </div>
+        <div class="admin-kpi-kartu__nilai">Rp {{ number_format($admin['kasbonBelumLunas'] ?? 0, 0, ',', '.') }}</div>
+        <div class="admin-kpi-kartu__sub">Bulan ini: Rp {{ number_format($admin['totalKasbonPeriode'] ?? 0, 0, ',', '.') }}</div>
+    </a>
 
-    <div class="kartu-kpi kartu-kpi--hijau">
-        <div class="kartu-kpi__atas">
-            <div class="kartu-kpi__ikon-box"><i class="bi bi-cpu"></i></div>
-            <span class="kartu-kpi__tag">Armada Drone</span>
+    <a href="{{ route('master.drone.index') }}" class="admin-kpi-kartu">
+        <div class="admin-kpi-kartu__atas">
+            <span class="admin-kpi-kartu__label">Drone Aktif Beroperasi</span>
+            <span class="admin-kpi-kartu__ikon" style="background: #ecfdf5; color: #059669;"><i class="bi bi-cpu"></i></span>
         </div>
-        <div>
-            <div class="kartu-kpi__label">Drone Aktif Beroperasi</div>
-            <div class="kartu-kpi__nilai">{{ $admin['droneAktif'] ?? 0 }} <small>/ {{ $admin['totalDrone'] ?? 0 }} Unit</small></div>
+        <div class="admin-kpi-kartu__nilai">{{ $admin['droneAktif'] ?? 0 }} <small style="font-size: 13px; color: #64748b; font-weight: 600;">/ {{ $admin['totalDrone'] ?? 0 }} Unit</small></div>
+        <div class="admin-kpi-kartu__sub" style="color: {{ $droneServis->isNotEmpty() ? '#d97706' : '#05875a' }}; font-weight: 600;">
+            {{ $droneServis->isNotEmpty() ? $droneServis->count() . ' unit mendekati servis' : 'Semua unit siap terbang' }}
         </div>
-        <div class="kartu-kpi__bawah">
-            <div class="kartu-kpi__keterangan"><span>Status siap terbang</span><i class="bi bi-check2"></i></div>
-            <div class="kartu-kpi__progres"><div class="kartu-kpi__progres-isi" style="width: 90%;"></div></div>
-        </div>
-    </div>
+    </a>
 
-    <div class="kartu-kpi kartu-kpi--aksen">
-        <div class="kartu-kpi__atas">
-            <div class="kartu-kpi__ikon-box"><i class="bi bi-check2-square"></i></div>
-            <span class="kartu-kpi__tag">Realisasi Ha</span>
+    <a href="{{ route('bbm.index', ['status_verifikasi' => 'menunggu']) }}" class="admin-kpi-kartu">
+        <div class="admin-kpi-kartu__atas">
+            <span class="admin-kpi-kartu__label">Antrean Verifikasi</span>
+            <span class="admin-kpi-kartu__ikon" style="background: #fef2f2; color: #dc2626;"><i class="bi bi-hourglass-split"></i></span>
         </div>
-        <div>
-            <div class="kartu-kpi__label">Luas Realisasi (Disetujui)</div>
-            <div class="kartu-kpi__nilai">{{ $format($ringkasan['luasRealisasi']) }} <small>Ha</small></div>
-        </div>
-        <div class="kartu-kpi__bawah">
-            <div class="kartu-kpi__keterangan"><span>MTD: {{ $format($ringkasan['luasBulanBerjalan']) }} Ha</span><i class="bi bi-graph-up"></i></div>
-            <div class="kartu-kpi__progres"><div class="kartu-kpi__progres-isi" style="width: 75%;"></div></div>
-        </div>
-    </div>
+        <div class="admin-kpi-kartu__nilai">{{ $spkMenunggu + $bbmMenunggu }} <small style="font-size: 13px; color: #64748b; font-weight: 600;">Menunggu</small></div>
+        <div class="admin-kpi-kartu__sub">{{ $spkMenunggu }} SPK &middot; {{ $bbmMenunggu }} transaksi BBM</div>
+    </a>
 
-    <div class="kartu-kpi kartu-kpi--hijau">
-        <div class="kartu-kpi__atas">
-            <div class="kartu-kpi__ikon-box"><i class="bi bi-clipboard2-data"></i></div>
-            <span class="kartu-kpi__tag">Laporan</span>
+    <a href="{{ route('keuangan.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="admin-kpi-kartu">
+        <div class="admin-kpi-kartu__atas">
+            <span class="admin-kpi-kartu__label">Periode Buku</span>
+            <span class="admin-kpi-kartu__ikon" style="background: {{ $isTerkunci ? '#fef2f2' : '#ecfdf5' }}; color: {{ $isTerkunci ? '#dc2626' : '#059669' }};">
+                <i class="bi {{ $isTerkunci ? 'bi-lock-fill' : 'bi-unlock' }}"></i>
+            </span>
         </div>
-        <div>
-            <div class="kartu-kpi__label">Total Laporan Realisasi</div>
-            <div class="kartu-kpi__nilai">{{ $totalLaporan }} <small>Laporan</small></div>
+        <div class="admin-kpi-kartu__nilai" style="font-size: 16px;">{{ $periode }}</div>
+        <div class="admin-kpi-kartu__sub">
+            <span class="badge {{ $isTerkunci ? 'badge--merah' : 'badge--hijau' }}" style="font-size: 10.5px;">
+                {{ $isTerkunci ? 'TERKUNCI (CLOSED)' : 'TERBUKA (OPEN)' }}
+            </span>
         </div>
-        <div class="kartu-kpi__bawah">
-            <div class="kartu-kpi__keterangan"><span>{{ $jumlahDisetujui }} disetujui</span><i class="bi bi-check-all"></i></div>
-            <div class="kartu-kpi__progres"><div class="kartu-kpi__progres-isi" style="width: 85%;"></div></div>
-        </div>
-    </div>
+    </a>
 </div>
 
-{{-- Widget Kesehatan Finansial Kru & Kasbon Safety Ratio --}}
-<div class="kartu-modern mb-5">
-    <div class="kartu-modern__kepala flex justify-between items-center">
-        <h3 class="kartu-modern__judul flex items-center gap-2">
-            <i class="bi bi-shield-check text-emerald-600"></i>
-            Kesehatan Finansial Kru & Rasio Keamanan Kasbon
-        </h3>
-        @php
-            $safetyRatio = $admin['kasbonSafetyRatio'] ?? 0;
-            $safetyStatus = $admin['kasbonSafetyStatus'] ?? 'aman';
-            $badgeColor = match($safetyStatus) {
-                'aman' => 'badge--hijau',
-                'waspada' => 'badge--kuning',
-                default => 'badge--merah',
-            };
-            $statusLabel = match($safetyStatus) {
-                'aman' => 'Rasio Kasbon Aman (≤ 40%)',
-                'waspada' => 'Rasio Kasbon Waspada (40-70%)',
-                default => 'Rasio Kasbon Kritis (> 70%)',
-            };
-        @endphp
-        <span class="badge {{ $badgeColor }}">
-            <i class="bi bi-check-circle-fill"></i> {{ $statusLabel }}
-        </span>
-    </div>
-    <div class="kartu-modern__badan" style="padding: 16px 20px;">
-        <div class="kasbon-safety-grid">
-            {{-- Kolom 1: Kasbon Kru Belum Lunas --}}
-            <div class="panel-klasik panel-klasik--bahaya">
-                <div class="text-xs text-rose-700 font-bold mb-1">Total Kasbon Belum Lunas</div>
-                <div class="text-xl font-extrabold text-rose-900">
-                    Rp {{ number_format($admin['kasbonBelumLunas'] ?? 0, 0, ',', '.') }}
-                </div>
-                <div class="text-xs text-rose-600 mt-1 flex justify-between">
-                    <span>Pilot: Rp {{ number_format($admin['kasbonPilot'] ?? 0, 0, ',', '.') }}</span>
-                    <span>Helper: Rp {{ number_format($admin['kasbonHelper'] ?? 0, 0, ',', '.') }}</span>
+{{-- 4. Grid 4 Card Besar Sama Tinggi & Lebar (2x2) --}}
+<div class="admin-dua-panel">
+
+    {{-- 1. Kesehatan Finansial Kru & Rasio Keamanan Kasbon --}}
+    <div class="admin-panel-kartu">
+        <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--emerald">
+            <div class="admin-panel-kartu__judul-wrap">
+                <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: #059669; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                    <i class="bi bi-shield-check"></i>
+                </span>
+                <div>
+                    <h3 class="admin-panel-kartu__judul">Kesehatan Finansial Kru & Rasio Keamanan Kasbon</h3>
+                    <p class="admin-panel-kartu__sub">Perbandingan kewajiban kasbon berjalan terhadap plafon premi terbang kru</p>
                 </div>
             </div>
+        </div>
 
-            {{-- Kolom 2: Estimasi Insentif Terbang Periode Ini --}}
-            <div class="panel-klasik panel-klasik--sukses">
-                <div class="text-xs text-emerald-700 font-bold mb-1">Estimasi Hak Premi Terbang Kru</div>
-                <div class="text-xl font-extrabold text-emerald-900">
-                    Rp {{ number_format($admin['totalHakPremiKru'] ?? 0, 0, ',', '.') }}
-                </div>
-                <div class="text-xs text-emerald-600 mt-1">
-                    Plafon penjamin potongan slip gaji kru
-                </div>
+        <div class="admin-panel-kartu__badan">
+            <div style="margin-bottom: 10px;">
+                <span class="badge {{ $badgeColor }}">
+                    <i class="bi bi-check-circle-fill"></i> {{ $statusLabel }}
+                </span>
             </div>
-
-            {{-- Kolom 3: Kasbon Safety Ratio Bar --}}
-            <div class="panel-klasik">
-                <div class="flex justify-between items-center text-xs font-bold mb-1.5">
-                    <span class="text-slate-600">Rasio Kasbon terhadap Premi</span>
-                    <span class="{{ $safetyStatus === 'aman' ? 'text-emerald-700' : ($safetyStatus === 'waspada' ? 'text-amber-600' : 'text-rose-600') }}">
-                        {{ $safetyRatio }}%
+            <div class="admin-baris-daftar">
+                <div class="admin-baris-item">
+                    <div class="admin-baris-item__kiri">
+                        <div class="admin-baris-item__judul">Total Kasbon Belum Lunas</div>
+                        <div class="admin-baris-item__ket">
+                            Pilot: Rp {{ number_format($admin['kasbonPilot'] ?? 0, 0, ',', '.') }} &middot; Helper: Rp {{ number_format($admin['kasbonHelper'] ?? 0, 0, ',', '.') }}
+                        </div>
+                    </div>
+                    <span class="admin-baris-item__chip" style="background: #fef2f2; color: #b91c1c;">
+                        Rp {{ number_format($admin['kasbonBelumLunas'] ?? 0, 0, ',', '.') }}
                     </span>
                 </div>
-                <div style="background: #e2e8f0; height: 10px; border-radius: 999px; overflow: hidden; margin-bottom: 6px;">
-                    <div style="width: {{ min(100, $safetyRatio) }}%; height: 100%; background: {{ $safetyStatus === 'aman' ? '#10b981' : ($safetyStatus === 'waspada' ? '#f59e0b' : '#ef4444') }}; border-radius: 999px; transition: width 0.6s ease;"></div>
+
+                <div class="admin-baris-item">
+                    <div class="admin-baris-item__kiri">
+                        <div class="admin-baris-item__judul">Estimasi Hak Premi Terbang Kru</div>
+                        <div class="admin-baris-item__ket">Plafon penjamin potongan slip gaji kru periode {{ $periode }}</div>
+                    </div>
+                    <span class="admin-baris-item__chip" style="background: #ecfdf5; color: #047857;">
+                        Rp {{ number_format($admin['totalHakPremiKru'] ?? 0, 0, ',', '.') }}
+                    </span>
                 </div>
-                <div class="text-xs text-slate-500">
-                    {{ $safetyStatus === 'aman' ? 'Kru memiliki margin penghasilan aman setelah potongan kasbon.' : 'Kru mendekati batas maksimal pinjaman. Batasi pengajuan kasbon baru.' }}
+
+                <div class="admin-baris-item" style="flex-direction: column; align-items: stretch; gap: 8px;">
+                    <div class="flex justify-between items-center text-xs font-bold">
+                        <span class="text-slate-700">Rasio Kasbon terhadap Premi</span>
+                        <span class="{{ $safetyStatus === 'aman' ? 'text-emerald-700' : ($safetyStatus === 'waspada' ? 'text-amber-600' : 'text-rose-600') }}">
+                            {{ $safetyRatio }}%
+                        </span>
+                    </div>
+                    <div style="background: #e2e8f0; height: 9px; border-radius: 999px; overflow: hidden;">
+                        <div style="width: {{ min(100, $safetyRatio) }}%; height: 100%; background: {{ $safetyStatus === 'aman' ? '#10b981' : ($safetyStatus === 'waspada' ? '#f59e0b' : '#ef4444') }}; border-radius: 999px; transition: width 0.6s ease;"></div>
+                    </div>
+                    <div class="text-xs text-slate-500">
+                        {{ $safetyStatus === 'aman' ? 'Kru memiliki margin penghasilan aman setelah potongan kasbon.' : 'Kru mendekati batas maksimal pinjaman. Batasi pengajuan kasbon baru.' }}
+                    </div>
                 </div>
             </div>
         </div>
     </div>
-</div>
 
-{{-- 1. Grafik Batang Komparasi Target vs Realisasi Per Distrik --}}
-<div class="chart-kartu">
-    <div class="chart-kartu__kepala">
-        <h3 class="chart-kartu__judul">
-            <i class="bi bi-bar-chart-line text-emerald-600"></i> Kinerja Target vs Realisasi per Distrik (Ha)
-        </h3>
-        <div class="chart-kartu__legenda">
-            <span class="chart-kartu__legenda-item chart-kartu__legenda-item--target">Target SPK</span>
-            <span class="chart-kartu__legenda-item chart-kartu__legenda-item--realisasi">Realisasi Disetujui</span>
-        </div>
-    </div>
-    <div class="chart-kartu__badan">
-        @if ($distrikList->isEmpty())
-            <x-kosong rapat ikon="bi-geo-alt" judul="Belum ada data distrik periode ini" />
-        @else
-            <div class="chart-komparasi-area">
-                <div class="chart-komparasi-grid">
-                    @foreach ($distrikList as $d)
-                        @php
-                            $tinggiTarget = min(100, max(8, round(($d->luas_target / $maxDistrikHa) * 100)));
-                            $tinggiRealisasi = min(100, max(8, round(($d->luas_realisasi / $maxDistrikHa) * 100)));
-                            $persenCapaian = $d->luas_target > 0 ? round(($d->luas_realisasi / $d->luas_target) * 100) : 0;
-                        @endphp
-                        <div class="chart-komparasi-kolom" title="{{ $d->nama }}: Target {{ $format($d->luas_target) }} Ha, Realisasi {{ $format($d->luas_realisasi) }} Ha ({{ $persenCapaian }}%)">
-                            <div class="chart-komparasi-batang-group">
-                                <div class="chart-batang chart-batang--target" style="height: {{ $tinggiTarget }}%;">
-                                    <span class="chart-batang-nilai">{{ $format($d->luas_target) }}</span>
-                                </div>
-                                <div class="chart-batang chart-batang--realisasi" style="height: {{ $tinggiRealisasi }}%;">
-                                    <span class="chart-batang-nilai">{{ $format($d->luas_realisasi) }}</span>
-                                </div>
-                            </div>
-                            <div class="chart-komparasi-label">{{ $d->nama }}</div>
-                            <div class="chart-komparasi-sub {{ $persenCapaian >= 100 ? 'text-emerald-700' : 'text-blue-600' }}">{{ $persenCapaian }}%</div>
-                        </div>
-                    @endforeach
+    {{-- 2. Antrean BBM Menunggu Verifikasi --}}
+    <div class="admin-panel-kartu">
+        <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--rose">
+            <div class="admin-panel-kartu__judul-wrap">
+                <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: #dc2626; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                    <i class="bi bi-fuel-pump"></i>
+                </span>
+                <div>
+                    <h3 class="admin-panel-kartu__judul">Antrean BBM Menunggu Verifikasi</h3>
+                    <p class="admin-panel-kartu__sub">Validasi nota bahan bakar sebelum masuk pembukuan unit</p>
                 </div>
             </div>
-        @endif
-    </div>
-</div>
-
-{{-- 2. Dua Kolom: Transaksi BBM Menunggu & Kasbon Personil Terbaru --}}
-<div class="dasbor-split-bawah">
-    {{-- Antrean Transaksi BBM --}}
-    <div class="kartu-modern">
-        <div class="kartu-modern__kepala">
-            <h3 class="kartu-modern__judul">
-                <i class="bi bi-fuel-pump text-rose-600"></i> Antrean BBM Menunggu Verifikasi
-            </h3>
-            <a href="{{ route('bbm.index', ['status_verifikasi' => 'menunggu']) }}" class="text-xs font-bold text-emerald-700 hover:underline">Semua BBM →</a>
+            <a href="{{ route('bbm.index', ['status_verifikasi' => 'menunggu']) }}" class="text-xs font-bold text-emerald-700 hover:underline whitespace-nowrap shrink-0">Semua BBM →</a>
         </div>
-        <div class="kartu-modern__badan" style="padding: 0;">
+        <div class="admin-panel-kartu__badan" style="padding: 0;">
             @forelse ($admin['transaksiBbmMenunggu'] ?? [] as $tBbm)
                 @if ($loop->first)
-                    <div class="tabel-bungkus"><table class="tabel-mini-modern"><thead><tr><th>Tim & Armada</th><th class="angka">Liter / Biaya</th><th class="angka">Aksi</th></tr></thead><tbody>
+                    <div class="tabel-bungkus"><table class="tabel-mini-modern"><thead><tr><th>Tim &amp; Armada</th><th class="angka">Liter / Biaya</th><th class="angka">Aksi</th></tr></thead><tbody>
                 @endif
                 <tr>
                     <td>
                         <div class="font-bold text-slate-800">{{ $tBbm->tim->nama_tim ?? '-' }}</div>
                         <div class="text-xs text-slate-400">
-                            {{ $tBbm->tanggal_transaksi?->translatedFormat('d M Y') }} &middot; 
+                            {{ $tBbm->tanggal_transaksi?->translatedFormat('d M Y') }} &middot;
                             {{ $tBbm->jenisBbm->nama_bbm ?? 'Solar Genset' }}
                             @if (!empty($tBbm->nomor_struk_nota))
                                 &middot; Nota: {{ $tBbm->nomor_struk_nota }}
@@ -376,15 +261,69 @@
         </div>
     </div>
 
-    {{-- Catatan Kasbon Terbaru --}}
-    <div class="kartu-modern">
-        <div class="kartu-modern__kepala">
-            <h3 class="kartu-modern__judul">
-                <i class="bi bi-cash-stack text-emerald-600"></i> Kasbon Personil Terbaru
-            </h3>
-            <a href="{{ route('keuangan.index') }}" class="text-xs font-bold text-emerald-700 hover:underline">Kelola Kasbon →</a>
+    {{-- 3. Grafik Kinerja Target vs Realisasi per Distrik --}}
+    <div class="admin-panel-kartu">
+        <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--indigo">
+            <div class="admin-panel-kartu__judul-wrap">
+                <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: #4f46e5; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                    <i class="bi bi-bar-chart-line"></i>
+                </span>
+                <div>
+                    <h3 class="admin-panel-kartu__judul">Kinerja Target vs Realisasi per Distrik (Ha)</h3>
+                    <p class="admin-panel-kartu__sub">{{ $totalLaporan }} total laporan &middot; {{ $jumlahDisetujui }} disetujui ({{ $persenDisetujui }}%)</p>
+                </div>
+            </div>
         </div>
-        <div class="kartu-modern__badan" style="padding: 0;">
+        <div class="chart-kartu__badan">
+            @if ($distrikList->isEmpty())
+                <x-kosong rapat ikon="bi-geo-alt" judul="Belum ada data distrik periode ini" />
+            @else
+                <div class="chart-kartu__legenda" style="justify-content: flex-end; margin-bottom: 12px;">
+                    <span class="chart-kartu__legenda-item chart-kartu__legenda-item--target">Target SPK</span>
+                    <span class="chart-kartu__legenda-item chart-kartu__legenda-item--realisasi">Realisasi Disetujui</span>
+                </div>
+                <div class="chart-komparasi-area">
+                    <div class="chart-komparasi-grid">
+                        @foreach ($distrikList as $d)
+                            @php
+                                $tinggiTarget = min(100, max(8, round(($d->luas_target / $maxDistrikHa) * 100)));
+                                $tinggiRealisasi = min(100, max(8, round(($d->luas_realisasi / $maxDistrikHa) * 100)));
+                                $persenCapaian = $d->luas_target > 0 ? round(($d->luas_realisasi / $d->luas_target) * 100) : 0;
+                            @endphp
+                            <div class="chart-komparasi-kolom" title="{{ $d->nama }}: Target {{ $format($d->luas_target) }} Ha, Realisasi {{ $format($d->luas_realisasi) }} Ha ({{ $persenCapaian }}%)">
+                                <div class="chart-komparasi-batang-group">
+                                    <div class="chart-batang chart-batang--target" style="height: {{ $tinggiTarget }}%;">
+                                        <span class="chart-batang-nilai">{{ $format($d->luas_target) }}</span>
+                                    </div>
+                                    <div class="chart-batang chart-batang--realisasi" style="height: {{ $tinggiRealisasi }}%;">
+                                        <span class="chart-batang-nilai">{{ $format($d->luas_realisasi) }}</span>
+                                    </div>
+                                </div>
+                                <div class="chart-komparasi-label">{{ $d->nama }}</div>
+                                <div class="chart-komparasi-sub {{ $persenCapaian >= 100 ? 'text-emerald-700' : 'text-blue-600' }}">{{ $persenCapaian }}%</div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+        </div>
+    </div>
+
+    {{-- 4. Kasbon Personil Terbaru --}}
+    <div class="admin-panel-kartu">
+        <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--blue">
+            <div class="admin-panel-kartu__judul-wrap">
+                <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: #2563eb; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                    <i class="bi bi-cash-stack"></i>
+                </span>
+                <div>
+                    <h3 class="admin-panel-kartu__judul">Kasbon Personil Terbaru</h3>
+                    <p class="admin-panel-kartu__sub">Pinjaman kru tercatat pada periode {{ $periode }}</p>
+                </div>
+            </div>
+            <a href="{{ route('keuangan.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="text-xs font-bold text-emerald-700 hover:underline whitespace-nowrap shrink-0">Kelola Kasbon →</a>
+        </div>
+        <div class="admin-panel-kartu__badan" style="padding: 0;">
             @forelse ($admin['kasbonTerbaru'] ?? [] as $k)
                 @if ($loop->first)
                     <div class="tabel-bungkus"><table class="tabel-mini-modern"><thead><tr><th>Personil</th><th>Jumlah</th><th class="angka">Status</th></tr></thead><tbody>
@@ -392,7 +331,7 @@
                 <tr>
                     <td>
                         <div class="font-bold text-slate-800">{{ $k->nama_personil }}</div>
-                        <div class="text-xs text-slate-400">{{ $k->tim->nama_tim ?? '-' }} · {{ ucfirst($k->peran_kru) }}</div>
+                        <div class="text-xs text-slate-400">{{ $k->tim->nama_tim ?? '-' }} &middot; {{ ucfirst($k->peran_kru) }}</div>
                     </td>
                     <td class="font-bold text-slate-700">Rp {{ number_format($k->jumlah_kasbon, 0, ',', '.') }}</td>
                     <td class="angka">
@@ -406,5 +345,17 @@
                 <x-kosong rapat ikon="bi-cash" judul="Belum ada catatan kasbon pada periode ini" />
             @endforelse
         </div>
+    </div>
+
+</div>
+
+{{-- Callout Info Operasional & Efisiensi BBM --}}
+<div class="admin-callout-info" style="margin-top: 20px;">
+    <i class="bi bi-info-circle-fill" style="color: #05875a; font-size: 16px; margin-top: 1px;"></i>
+    <div style="flex: 1;">
+        <strong style="color: #0f172a; display: block; margin-bottom: 2px;">Ringkasan Operasional &amp; Efisiensi BBM Armada</strong>
+        Pemakaian BBM bulan {{ $periode }} tercatat <strong>{{ number_format($admin['totalBbmLiterBulan'] ?? 0, 1, ',', '.') }} L</strong>
+        (rata-rata <strong>{{ $admin['rasioArmadaBbm'] ?? 0 }} L/Ha</strong>) dengan realisasi berjalan <strong>{{ $format($ringkasan['luasBulanBerjalan']) }} Ha</strong>.
+        <a href="{{ route('ekspor.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="font-bold text-emerald-700 hover:underline" style="margin-left: 4px;">Buka Laporan Operasional →</a>
     </div>
 </div>

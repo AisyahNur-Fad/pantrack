@@ -2458,6 +2458,16 @@ return array (
         'tarif_helper_per_hari' => 0,
         'tarif_helper_spreading_per_hari' => 0,
         'gaji_pokok_helper' => 3483334,
+        'gaji_helper_individu' => array (
+          'Dafi' => array (
+            'gaji_pokok' => 4666667,
+            'label_pokok' => 'Gaji Pokok Helper (Sisa Juli + Agt)',
+          ),
+          'Aldi' => array (
+            'gaji_pokok' => 2300000,
+            'label_pokok' => 'Gaji Pokok Helper (20 Hari)',
+          ),
+        ),
         'premi_helper_per_ha' => 0,
         'premi_helper_spraying_per_ha' => 0,
         'premi_helper_spreading_per_ha' => 0,
@@ -4506,6 +4516,19 @@ return array (
         'tarif_helper_per_hari' => 100000,
         'tarif_helper_spreading_per_hari' => 100000,
         'gaji_pokok_helper' => 0,
+        'gaji_helper_individu' => array (
+          'Adi' => array (
+            'hari_kerja' => 14,
+            'tarif_harian' => 100000,
+            'makan' => 0,
+          ),
+          'Heri' => array (
+            'hari_kerja' => 16,
+            'tarif_harian' => 100000,
+            'makan' => 240000,
+            'label_makan' => 'Uang Makan Tambahan Heri',
+          ),
+        ),
         'premi_helper_per_ha' => 0,
         'premi_helper_spraying_per_ha' => 0,
         'premi_helper_spreading_per_ha' => 0,
@@ -5982,6 +6005,20 @@ return array (
         'tarif_helper_per_hari' => 0,
         'tarif_helper_spreading_per_hari' => 0,
         'gaji_pokok_helper' => 2966667,
+        'gaji_helper_individu' => array (
+          'Samsul' => array (
+            'gaji_pokok' => 3500000,
+            'label_pokok' => 'Gaji Pokok Helper (Bulanan)',
+          ),
+          'Shobirin' => array (
+            'gaji_pokok' => 4000000,
+            'label_pokok' => 'Gaji Pokok Helper (Bulanan)',
+          ),
+          'Nasir' => array (
+            'gaji_pokok' => 1400000,
+            'label_pokok' => 'Gaji Pokok Helper (12 Hari)',
+          ),
+        ),
         'premi_helper_per_ha' => 0,
         'premi_helper_spraying_per_ha' => 0,
         'premi_helper_spreading_per_ha' => 0,
@@ -6043,6 +6080,7 @@ return array (
           'perlu_mapping' => true,
           'tarif_mapping_per_ha' => 30000.0,
           'bap_check' => '2026-08-31',
+          'copilot_nama' => null,
         ),
         3 => 
         array (
@@ -6059,6 +6097,7 @@ return array (
           'perlu_mapping' => true,
           'tarif_mapping_per_ha' => 30000.0,
           'bap_check' => '2026-08-31',
+          'copilot_nama' => null,
         ),
         4 => 
         array (

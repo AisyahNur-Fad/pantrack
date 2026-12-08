@@ -31,8 +31,8 @@ class ExampleTest extends TestCase
         $responseDashboard = $this->actingAs($user)->get(route('dashboard'));
         $responseDashboard->assertStatus(200);
         $responseDashboard->assertSee('Ringkasan Finansial', false);
-        $responseDashboard->assertSee('Tautan Cepat', false);
-        $responseDashboard->assertSee('Stok BBM per Tim', false);
+        $responseDashboard->assertDontSee('Tautan Cepat', false);
+        $responseDashboard->assertDontSee('Stok BBM per Tim', false);
         $responseDashboard->assertSee('data-sidebar-ciut-toggle', false);
     }
 }

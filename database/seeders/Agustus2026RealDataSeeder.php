@@ -142,55 +142,72 @@ class Agustus2026RealDataSeeder extends Seeder
                     }
 
                     $maxBapDate = collect($rows)->max('bap_check') ?: '2026-08-31';
-                    $nomorLaporan = "REAL/AGT2026/{$unitNo}/" . str_pad((string) $spkSeq, 2, '0', STR_PAD_LEFT) . "-{$spk->nomor_spk}";
-                    if (strlen($nomorLaporan) > 80) {
-                        $nomorLaporan = substr($nomorLaporan, 0, 80);
+                    $subGroups = [];
+                    foreach ($rows as $row) {
+                        $rowCopilot = array_key_exists('copilot_nama', $row) ? $row['copilot_nama'] : $tCfg['copilot_nama'];
+                        $rowHelpers = array_key_exists('helpers', $row) ? $row['helpers'] : $tCfg['helpers'];
+                        $gKey = ($rowCopilot ?? '__NULL__') . '||' . ($rowHelpers ?? '__NULL__');
+                        $subGroups[$gKey]['copilot'] = $rowCopilot;
+                        $subGroups[$gKey]['helpers'] = $rowHelpers;
+                        $subGroups[$gKey]['rows'][] = $row;
                     }
 
-                    $laporan = LaporanRealisasi::create([
-                        'nomor_laporan' => $nomorLaporan,
-                        'tim_id' => $tim->id,
-                        'nama_tim_manual' => $tim->nama_tim,
-                        'nama_pilot' => $tCfg['pilot_nama'],
-                        'nama_copilot' => $tCfg['copilot_nama'],
-                        'nama_helper' => $tCfg['helpers'],
-                        'spk_id' => $spk->id,
-                        'tanggal_input' => $firstRow['tanggal_pekerjaan'],
-                        'periode_bulan' => 8,
-                        'periode_tahun' => 2026,
-                        'distrik_id' => $spkDistrikId,
-                        'diinput_oleh' => $penginputId,
-                        'diperiksa_oleh' => $kepala?->id ?? $admin?->id,
-                        'tanggal_pemeriksaan' => $maxBapDate . ' 17:00:00',
-                        'status_laporan' => LaporanRealisasi::DISETUJUI,
-                        'ada_kendala' => false,
-                        'ada_bbm' => false,
-                        'keterangan_tanpa_bbm' => 'Biaya BBM tercatat pada rincian operasional unit Agustus 2026.',
-                        'catatan_pemeriksaan' => 'Data riil terverifikasi sesuai rekap BAP Agustus 2026.',
-                    ]);
+                    $subIdx = 0;
+                    foreach ($subGroups as $sub) {
+                        $subIdx++;
+                        $subRows = $sub['rows'];
+                        $subFirst = $subRows[0];
+                        $suffixLap = count($subGroups) > 1 ? "-S{$subIdx}" : '';
+                        $nomorLaporan = "REAL/AGT2026/{$unitNo}/" . str_pad((string) $spkSeq, 2, '0', STR_PAD_LEFT) . "-{$spk->nomor_spk}{$suffixLap}";
+                        if (strlen($nomorLaporan) > 80) {
+                            $nomorLaporan = substr($nomorLaporan, 0, 80);
+                        }
 
-                    foreach ($rows as $row) {
-                        $rowDistrikId = $distrikMap[$row['distrik']] ?? $spkDistrikId;
-                        $petakObj = Petak::where('distrik_id', $rowDistrikId)
-                            ->where('kode_petak', $row['petak'])
-                            ->first()
-                            ?? Petak::where('kode_petak', $row['petak'])->first();
-                        $rowJenisId = $jenisMap[$row['jenis_pekerjaan']] ?? $spkJenisId;
-
-                        DetailRealisasi::create([
-                            'laporan_realisasi_id' => $laporan->id,
-                            'tanggal_pekerjaan' => $row['tanggal_pekerjaan'],
-                            'petak_id' => $petakObj?->id,
-                            'kode_petak_manual' => $row['petak'],
-                            'jenis_pekerjaan_id' => $rowJenisId,
-                            'luas_realisasi_ha' => $row['luas_realisasi'],
-                            'perlu_mapping' => $row['perlu_mapping'],
-                            'status_pekerjaan' => 'selesai',
-                            'status_penagihan' => DetailRealisasi::TAGIH_SPK,
-                            'keterangan_kendala' => $row['pekerjaan_raw'] . ' CLOSING',
-                            'tarif_per_ha' => $row['tarif_per_ha'],
-                            'tarif_mapping_per_ha' => $row['tarif_mapping_per_ha'],
+                        $laporan = LaporanRealisasi::create([
+                            'nomor_laporan' => $nomorLaporan,
+                            'tim_id' => $tim->id,
+                            'nama_tim_manual' => $tim->nama_tim,
+                            'nama_pilot' => $tCfg['pilot_nama'],
+                            'nama_copilot' => $sub['copilot'],
+                            'nama_helper' => $sub['helpers'],
+                            'spk_id' => $spk->id,
+                            'tanggal_input' => $subFirst['tanggal_pekerjaan'],
+                            'periode_bulan' => 8,
+                            'periode_tahun' => 2026,
+                            'distrik_id' => $spkDistrikId,
+                            'diinput_oleh' => $penginputId,
+                            'diperiksa_oleh' => $kepala?->id ?? $admin?->id,
+                            'tanggal_pemeriksaan' => $maxBapDate . ' 17:00:00',
+                            'status_laporan' => LaporanRealisasi::DISETUJUI,
+                            'ada_kendala' => false,
+                            'ada_bbm' => false,
+                            'keterangan_tanpa_bbm' => 'Biaya BBM tercatat pada rincian operasional unit Agustus 2026.',
+                            'catatan_pemeriksaan' => 'Data riil terverifikasi sesuai rekap BAP Agustus 2026.',
                         ]);
+
+                        foreach ($subRows as $row) {
+                            $rowDistrikId = $distrikMap[$row['distrik']] ?? $spkDistrikId;
+                            $petakObj = Petak::where('distrik_id', $rowDistrikId)
+                                ->where('kode_petak', $row['petak'])
+                                ->first()
+                                ?? Petak::where('kode_petak', $row['petak'])->first();
+                            $rowJenisId = $jenisMap[$row['jenis_pekerjaan']] ?? $spkJenisId;
+
+                            DetailRealisasi::create([
+                                'laporan_realisasi_id' => $laporan->id,
+                                'tanggal_pekerjaan' => $row['tanggal_pekerjaan'],
+                                'petak_id' => $petakObj?->id,
+                                'kode_petak_manual' => $row['petak'],
+                                'jenis_pekerjaan_id' => $rowJenisId,
+                                'luas_realisasi_ha' => $row['luas_realisasi'],
+                                'perlu_mapping' => $row['perlu_mapping'],
+                                'status_pekerjaan' => 'selesai',
+                                'status_penagihan' => DetailRealisasi::TAGIH_SPK,
+                                'keterangan_kendala' => $row['pekerjaan_raw'] . ' CLOSING',
+                                'tarif_per_ha' => $row['tarif_per_ha'],
+                                'tarif_mapping_per_ha' => $row['tarif_mapping_per_ha'],
+                            ]);
+                        }
                     }
                 }
 

@@ -161,20 +161,20 @@ class KeuanganDanEkspor7SheetTest extends TestCase
         $this->assertCount(8, $sheetNames, 'Laporan resmi harus memiliki tepat 8 Sheet.');
 
         $expectedSheets = [
-            'Cover',
-            'Rekap Profit & Bon',
-            'Lampiran Realisasi',
-            'Slip Gaji',
-            'Rincian Operasional',
-            'Ransum & Kantin',
-            'BAP Pembayaran',
-            'Pengajuan Transfer',
+            'COVER',
+            'ALL',
+            'LAMPIRAN',
+            'OPS',
+            'KASBON',
+            'GAJI',
+            'ALL RINCIAN',
+            'PENGAJUAN',
         ];
 
-        $this->assertEquals($expectedSheets, $sheetNames, 'Urutan 8-Sheet wajib sesuai standar alur tutup buku.');
+        $this->assertEquals($expectedSheets, $sheetNames, 'Urutan 8-Sheet wajib sesuai standar Excel pengguna.');
 
-        // Pastikan sheet Cover memiliki judul yang benar
-        $sheetCover = $spreadsheet->getSheetByName('Cover');
+        // Pastikan sheet COVER memiliki judul yang benar
+        $sheetCover = $spreadsheet->getSheetByName('COVER');
         $this->assertEquals('PT. PANLIBATA ANDALAS BERTUAH / DRONE BERTUAH', $sheetCover->getCell('B2')->getValue());
 
         // Bersihkan
@@ -486,14 +486,16 @@ class KeuanganDanEkspor7SheetTest extends TestCase
         $this->assertFileExists($hasilEkspor['path']);
 
         $excel = IOFactory::load($hasilEkspor['path']);
-        $this->assertNotNull($excel->getSheetByName('Cover'));
-        $this->assertNotNull($excel->getSheetByName('Rekap Profit & Bon'));
-        $this->assertNotNull($excel->getSheetByName('Slip Gaji'));
-        $this->assertNotNull($excel->getSheetByName('BAP Pembayaran'));
+        $this->assertNotNull($excel->getSheetByName('COVER'));
+        $this->assertNotNull($excel->getSheetByName('ALL'));
+        $this->assertNotNull($excel->getSheetByName('GAJI'));
+        $this->assertNotNull($excel->getSheetByName('ALL RINCIAN'));
 
-        // Cek label 95% pada sheet Rekap Profit
-        $sheetProfit = $excel->getSheetByName('Rekap Profit & Bon');
-        $this->assertStringContainsString('95%', $sheetProfit->getCell('A9')->getValue());
+        // Cek persentase ADM 5% / Investor 0% pada sheet ALL (baris E21:E22)
+        $sheetAll = $excel->getSheetByName('ALL');
+        $this->assertEquals(0.0, (float) $sheetAll->getCell('E22')->getValue());
+        $sheetCoverText = implode(' ', array_map(fn ($r) => implode(' ', $r), $excel->getSheetByName('COVER')->toArray()));
+        $this->assertStringContainsString('95%', $sheetCoverText);
 
         // Bersihkan data uji
         $pengeluaranKetek->delete();
@@ -512,7 +514,8 @@ class KeuanganDanEkspor7SheetTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('Laporan Operasional Unit Drone');
         $response->assertSee('Unit Drone Operasional');
-        $response->assertSee('Buku Besar Excel (.xlsx)');
+        $response->assertSee('Terbitkan Buku Besar Bulanan (.xlsx)');
+        $response->assertSee('Cek Lampiran Realisasi Kapan Pun (Tanpa Harga)');
         $response->assertSee('Riwayat Arsip Dokumen Diterbitkan (Audit Trail)');
     }
 
@@ -695,36 +698,33 @@ class KeuanganDanEkspor7SheetTest extends TestCase
             $this->assertFileExists($hasilPdf['path']);
 
             $wb = IOFactory::load($hasilXlsx['path']);
-            $coverText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('Cover')->toArray()));
-            $profitText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('Rekap Profit & Bon')->toArray()));
-            $opsText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('Rincian Operasional')->toArray()));
-            $ransumText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('Ransum & Kantin')->toArray()));
-            $slipText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('Slip Gaji')->toArray()));
-            $bapText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('BAP Pembayaran')->toArray()));
+            $coverText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('COVER')->toArray()));
+            $allText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('ALL')->toArray()));
+            $opsText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('OPS')->toArray()));
+            $kasbonText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('KASBON')->toArray()));
+            $slipText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('GAJI')->toArray()));
+            $allRincianText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('ALL RINCIAN')->toArray()));
 
             if ($drone) {
                 $this->assertStringContainsString('Pak Eka Uji', $coverText);
-                $this->assertStringContainsString('PAK EKA UJI', $profitText);
-                $this->assertStringContainsString('Pak Eka Uji', $bapText);
+                $this->assertStringContainsString('Pak Eka Uji', $allText);
             }
-            $this->assertStringContainsString('Sheet 5 - Rincian Operasional', $profitText);
-            $this->assertStringContainsString('Sheet 4 - Slip Gaji', $profitText);
             $this->assertStringContainsString('Uji Starlink L3', $opsText);
-            $this->assertStringContainsString('BBM Solar (Terverifikasi)', $opsText);
+            $this->assertStringContainsString('Terverifikasi', $opsText);
             $this->assertStringContainsString('Uji Ketek L3', $opsText);
             $this->assertStringContainsString('Uji Biaya Lain L3', $opsText);
 
-            // Verifikasi Slip Gaji, Ransum 4 Kru, & BAP Defisit
-            $this->assertStringContainsString('CO-PILOT DRONE : SANTO UJI', $slipText);
-            $this->assertStringContainsString('HELPER 1 : SHOBIRIN UJI', $slipText);
-            $this->assertStringContainsString('HELPER 2 : SAMSUL UJI', $slipText);
-            $this->assertStringContainsString('BON RANSUM (1/4 Bagian)', $slipText);
-            $this->assertStringContainsString('Defisit / Piutang (Transfer Rp 0)', $slipText);
-            $this->assertStringContainsString('POTONGAN (1/4 BAGIAN)', $ransumText);
-            $this->assertStringContainsString('Santo Uji (Co-pilot Drone)', $ransumText);
-            $this->assertStringContainsString('Samsul Uji (Helper 2)', $ransumText);
-            $this->assertStringContainsString('4. Pengeluaran Lain-lain Operasional', $bapText);
-            $this->assertStringContainsString('[Defisit Rp 3.000.000]', $bapText);
+            // Verifikasi Slip Gaji, Ransum 4 Kru, & Defisit
+            $this->assertStringContainsString('CO-PILOT DRONE', $slipText);
+            $this->assertStringContainsString('SANTO UJI', $slipText);
+            $this->assertStringContainsString('SHOBIRIN UJI', $slipText);
+            $this->assertStringContainsString('SAMSUL UJI', $slipText);
+            $this->assertStringContainsString('Bon Ransum (1/4 Bagian)', $slipText);
+            $this->assertStringContainsString('Defisit / Piutang', $slipText);
+            $this->assertStringContainsString('SANTO UJI (Co-pilot Drone)', $kasbonText);
+            $this->assertStringContainsString('SAMSUL UJI (Helper 2)', $kasbonText);
+            $this->assertStringContainsString('Lain-lain Operasional', $allRincianText);
+            $this->assertStringContainsString('TOTAL PEMBAYARAN', $allRincianText);
 
             // Verifikasi tampilan web Keuangan Unit menampilkan gabungan BBM + Ketek + Lain-lain + Co-Pilot
             $respKeuangan = $this->actingAs($admin)->get("/keuangan?tim_id={$tim->id}&bulan={$bulan}&tahun={$tahun}");
@@ -1039,16 +1039,17 @@ class KeuanganDanEkspor7SheetTest extends TestCase
             $eksporPaths[] = $hasilPdf['path'];
 
             $wb = IOFactory::load($hasilXlsx['path']);
-            $allText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('Lampiran Realisasi')->toArray()));
-            $gajiText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('Slip Gaji')->toArray()));
-            $profitText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('Rekap Profit & Bon')->toArray()));
-            $bapText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('BAP Pembayaran')->toArray()));
+            $allText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('LAMPIRAN')->toArray()));
+            $gajiText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('GAJI')->toArray()));
+            $allSheetText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('ALL')->toArray()));
+            $bapText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('ALL RINCIAN')->toArray()));
 
             $this->assertStringContainsString('DITUNDA (PROGRES LINTAS BULAN)', $allText);
             $this->assertStringContainsString('LANJUTAN SPK', $allText);
             $this->assertStringContainsString('Premi Spraying', $gajiText);
             $this->assertStringContainsString('Premi Spreading', $gajiText);
-            $this->assertStringContainsString('ADM 6%', $profitText);
+            $this->assertStringContainsString('PPH & ADM', $allSheetText);
+            $this->assertEquals(0.06, (float) $wb->getSheetByName('ALL')->getCell('E21')->getValue());
             $this->assertStringContainsString('Klaim Jasa Mapping', $bapText);
 
             // 6. Ubah status penagihan detail menjadi Tagih Sesuai SPK & verifikasi penagihan bertambah
@@ -1380,20 +1381,21 @@ class KeuanganDanEkspor7SheetTest extends TestCase
             $this->assertFileExists($hasilPdf['path']);
 
             $wb = IOFactory::load($hasilXlsx['path']);
-            $profitText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('Rekap Profit & Bon')->toArray()));
-            $ransumText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('Ransum & Kantin')->toArray()));
-            $slipText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('Slip Gaji')->toArray()));
-            $bapText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('BAP Pembayaran')->toArray()));
+            $allText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('ALL')->toArray()));
+            $kasbonText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('KASBON')->toArray()));
+            $slipText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('GAJI')->toArray()));
+            $pengajuanText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('PENGAJUAN')->toArray()));
+            $rincianText = implode(' ', array_map(fn ($r) => implode(' ', $r), $wb->getSheetByName('ALL RINCIAN')->toArray()));
 
-            $this->assertStringContainsString('Warung Bik Hera', $ransumText);
-            $this->assertStringContainsString('Mandiri 99887766', $ransumText);
-            $this->assertStringContainsString('Kantin DLH', $ransumText);
+            $this->assertStringContainsString('WARUNG BIK HERA', $kasbonText);
+            $this->assertStringContainsString('Mandiri 99887766', $pengajuanText);
+            $this->assertStringContainsString('KANTIN DLH', $kasbonText);
             $this->assertStringContainsString('Bonus Capaian > 400 Ha', $slipText);
             $this->assertStringContainsString('Potongan Min Hasil Bulan Lalu', $slipText);
             $this->assertStringContainsString('PENGURUS KETEK', $slipText);
-            $this->assertStringContainsString('Rolling Hutang Modal Awal Unit', $profitText);
-            $this->assertStringContainsString('Profit Split Owner (50%)', $profitText);
-            $this->assertStringContainsString('Bonus Bos / Enterteint Tambahan', $bapText);
+            $this->assertStringContainsString('Rolling Hutang Modal Awal Unit', $allText);
+            $this->assertStringContainsString('Profit Split Owner (50%)', $allText);
+            $this->assertStringContainsString('Bonus Bos / Enterteint Tambahan', $rincianText);
         } finally {
             if ($pilot && $simpanAsliPilot) {
                 $pilot->update($simpanAsliPilot);
@@ -1540,43 +1542,44 @@ class KeuanganDanEkspor7SheetTest extends TestCase
 
             $wb = IOFactory::load($hasilXlsx['path']);
             $this->assertEquals([
-                'Cover',
-                'Rekap Profit & Bon',
-                'Lampiran Realisasi',
-                'Slip Gaji',
-                'Rincian Operasional',
-                'Ransum & Kantin',
-                'BAP Pembayaran',
-                'Pengajuan Transfer',
+                'COVER',
+                'ALL',
+                'LAMPIRAN',
+                'OPS',
+                'KASBON',
+                'GAJI',
+                'ALL RINCIAN',
+                'PENGAJUAN',
             ], $wb->getSheetNames());
 
             // 1. Pastikan sel-sel utama mengandung formula Excel aktif (=...) dan hasil kalkulasinya tepat
-            $sheetProfit = $wb->getSheetByName('Rekap Profit & Bon');
-            $sheetRealisasi = $wb->getSheetByName('Lampiran Realisasi');
-            $sheetOps = $wb->getSheetByName('Rincian Operasional');
-            $sheetPengajuan = $wb->getSheetByName('Pengajuan Transfer');
+            $sheetAll = $wb->getSheetByName('ALL');
+            $sheetLampiran = $wb->getSheetByName('LAMPIRAN');
+            $sheetOps = $wb->getSheetByName('OPS');
+            $sheetAllRincian = $wb->getSheetByName('ALL RINCIAN');
+            $sheetPengajuan = $wb->getSheetByName('PENGAJUAN');
 
-            $this->assertStringStartsWith('=', (string) $sheetRealisasi->getCell('M5')->getValue());
-            $this->assertStringStartsWith('=SUM(', (string) $sheetRealisasi->getCell('M6')->getValue());
-            $this->assertEquals(12000000.0, (float) $sheetRealisasi->getCell('M6')->getCalculatedValue());
+            $this->assertStringStartsWith('=', (string) $sheetLampiran->getCell('M12')->getValue());
+            $this->assertStringStartsWith('=SUM(', (string) $sheetLampiran->getCell('M14')->getValue());
+            $this->assertEquals(12000000.0, (float) $sheetLampiran->getCell('M14')->getCalculatedValue());
 
-            $this->assertStringStartsWith("='Lampiran Realisasi'!", (string) $sheetProfit->getCell('B6')->getValue());
-            $this->assertEquals(12000000.0, (float) $sheetProfit->getCell('B6')->getCalculatedValue());
-            $this->assertStringStartsWith('=SUM(', (string) $sheetProfit->getCell('B9')->getValue());
-            $this->assertEquals($d['hasilBersih80Persen'], (float) $sheetProfit->getCell('B9')->getCalculatedValue());
+            $this->assertStringStartsWith("='LAMPIRAN'!", (string) $sheetAll->getCell('G13')->getValue());
+            $this->assertEquals(12000000.0, (float) $sheetAll->getCell('G13')->getCalculatedValue());
+            $this->assertEquals($d['hasilBersih80Persen'], (float) $sheetAll->getCell('F24')->getCalculatedValue());
 
-            $this->assertStringStartsWith("='Rincian Operasional'!", (string) $sheetProfit->getCell('B12')->getValue());
-            $this->assertEquals(1000000.0, (float) $sheetProfit->getCell('B12')->getCalculatedValue());
+            $this->assertStringStartsWith("='ALL RINCIAN'!", (string) $sheetAll->getCell('D27')->getValue());
+            $this->assertEquals(1000000.0, (float) $sheetAll->getCell('D27')->getCalculatedValue());
 
             $pengajuanText = implode(' ', array_map(fn ($r) => implode(' ', $r), $sheetPengajuan->toArray()));
-            $this->assertStringContainsString('PENGAJUAN TRANSFER DANA OPERASIONAL & PROFIT', $pengajuanText);
+            $this->assertStringContainsString('REKAP PEMBAYARAN DRONE', $pengajuanText);
             $this->assertStringContainsString('Warung P4', $pengajuanText);
             $this->assertStringContainsString('BRI 777888999', $pengajuanText);
 
-            // 2. Uji reaktifitas formula berantai: ubah E5 di Rincian Operasional (1jt -> 2jt), pastikan Rekap Profit B12 & B24 ikut berubah
+            // 2. Uji reaktifitas formula berantai: ubah E5 di OPS (1jt -> 2jt), pastikan ALL RINCIAN & ALL D27 ikut berubah
             $sheetOps->setCellValue('E5', 2000000);
             \PhpOffice\PhpSpreadsheet\Calculation\Calculation::getInstance($wb)->clearCalculationCache();
-            $this->assertEquals(2000000.0, (float) $sheetProfit->getCell('B12')->getCalculatedValue());
+            $this->assertEquals(2000000.0, (float) $sheetAllRincian->getCell('F12')->getCalculatedValue());
+            $this->assertEquals(2000000.0, (float) $sheetAll->getCell('D27')->getCalculatedValue());
         } finally {
             foreach ($laporanIds as $id) {
                 DetailRealisasi::where('laporan_realisasi_id', $id)->delete();
@@ -1850,43 +1853,42 @@ class KeuanganDanEkspor7SheetTest extends TestCase
 
             $wb = IOFactory::load($hasilXlsx['path']);
             $this->assertEquals([
-                'Cover',
-                'Rekap Profit & Bon',
-                'Lampiran Realisasi',
-                'Hutang Modal',
-                'Slip Gaji',
-                'Rincian Operasional',
-                'Ransum & Kantin',
-                'BAP Pembayaran',
-                'Pengajuan Transfer',
+                'COVER',
+                'ALL',
+                'LAMPIRAN',
+                'HUTANG MODAL',
+                'OPS',
+                'KASBON',
+                'GAJI',
+                'ALL RINCIAN',
+                'PENGAJUAN',
             ], $wb->getSheetNames());
 
-            $sheetRealisasi = $wb->getSheetByName('Lampiran Realisasi');
-            $sheetGaji = $wb->getSheetByName('Slip Gaji');
-            $sheetRansum = $wb->getSheetByName('Ransum & Kantin');
-            $sheetProfit = $wb->getSheetByName('Rekap Profit & Bon');
-            $sheetHutang = $wb->getSheetByName('Hutang Modal');
+            $sheetGaji = $wb->getSheetByName('GAJI');
+            $sheetKasbon = $wb->getSheetByName('KASBON');
+            $sheetAll = $wb->getSheetByName('ALL');
+            $sheetHutang = $wb->getSheetByName('HUTANG MODAL');
 
-            // Cek formula pada Slip Gaji (Premi, Kasbon, Ransum) & Ransum (Tabel 2 SUMIF) & Rekap Profit (Mapping & Bon Pribadi)
-            $this->assertStringStartsWith("='Lampiran Realisasi'!", (string) $sheetGaji->getCell('B7')->getValue());
-            $this->assertEquals(500000.0, (float) $sheetGaji->getCell('B7')->getCalculatedValue()); // 25 Ha * 20.000
-            $this->assertStringStartsWith('=-SUMIF(', (string) $sheetGaji->getCell('B9')->getValue()); // Kasbon Pilot via SUMIF
-            $this->assertEquals(-100000.0, (float) $sheetGaji->getCell('B9')->getCalculatedValue());
-            $this->assertStringStartsWith("=-'Ransum & Kantin'!", (string) $sheetGaji->getCell('B10')->getValue()); // Ransum Pilot via link
-            $this->assertEquals(-300000.0, (float) $sheetGaji->getCell('B10')->getCalculatedValue());
-            $this->assertStringStartsWith('=SUMIF(', (string) $sheetRansum->getCell('D10')->getValue());
-            $this->assertEquals(300000.0, (float) $sheetRansum->getCell('D10')->getCalculatedValue());
-            $this->assertEquals(1200000.0, (float) $sheetProfit->getCell('B23')->getCalculatedValue()); // Klaim Mapping via formula
-            $this->assertStringStartsWith("='Lampiran Realisasi'!", (string) $sheetProfit->getCell('B23')->getValue());
-            $this->assertStringStartsWith('=SUMIF(', (string) $sheetProfit->getCell('B21')->getValue()); // Bon Pribadi via SUMIF
-            $this->assertEquals(400000.0, (float) $sheetProfit->getCell('B21')->getCalculatedValue());
-            $this->assertStringContainsString('ROLL-OVER', (string) $sheetHutang->getCell('B10')->getCalculatedValue());
+            // Cek formula pada GAJI (Premi, Kasbon, Ransum) & KASBON (Total vendor) & ALL (Mapping & Bon Pribadi)
+            $this->assertStringStartsWith("='LAMPIRAN'!", (string) $sheetGaji->getCell('D13')->getValue());
+            $this->assertEquals(500000.0, (float) $sheetGaji->getCell('D13')->getCalculatedValue()); // 25 Ha * 20.000
+            $this->assertStringStartsWith("='KASBON'!", (string) $sheetGaji->getCell('F11')->getValue()); // Kasbon Pilot via KASBON
+            $this->assertEquals(100000.0, (float) $sheetGaji->getCell('F11')->getCalculatedValue());
+            $this->assertStringStartsWith("='KASBON'!", (string) $sheetGaji->getCell('F12')->getValue()); // Ransum Pilot via KASBON
+            $this->assertEquals(300000.0, (float) $sheetGaji->getCell('F12')->getCalculatedValue());
+            $this->assertEquals(300000.0, (float) $sheetKasbon->getCell('F5')->getCalculatedValue());
+            $this->assertStringContainsString('INCLUDE HARGA MAPPING', (string) $sheetAll->getCell('B26')->getValue());
+            $this->assertEquals(1200000.0, (float) $sheetAll->getCell('G26')->getCalculatedValue());
+            $this->assertEquals(1200000.0, (float) $sheetAll->getCell('D37')->getCalculatedValue()); // Klaim Mapping via formula (baris bergeser +2 karena baris kuning Mapping)
+            $this->assertStringStartsWith("='ALL RINCIAN'!", (string) $sheetAll->getCell('D37')->getValue());
+            $this->assertStringStartsWith("='ALL RINCIAN'!", (string) $sheetAll->getCell('D38')->getValue()); // Bon Pribadi
+            $this->assertEquals(400000.0, (float) $sheetAll->getCell('D38')->getCalculatedValue());
+            $this->assertStringContainsString('ROLL-OVER', (string) $sheetHutang->getCell('D16')->getCalculatedValue());
 
-            // Uji reaktivitas berantai: ubah Ransum D5 (600rb -> 1.000.000), maka Potongan Pilot di Ransum D10 (500rb) & Slip Gaji B10 (-500rb) otomatis berubah
-            $sheetRansum->setCellValue('D5', 1000000);
+            // Uji reaktivitas berantai: ubah Ransum F5 di KASBON (300rb -> 500rb), maka Total Rekap & GAJI F12 (500rb) otomatis berubah
+            $sheetKasbon->setCellValue('F5', 500000);
             \PhpOffice\PhpSpreadsheet\Calculation\Calculation::getInstance($wb)->clearCalculationCache();
-            $this->assertEquals(500000.0, (float) $sheetRansum->getCell('D10')->getCalculatedValue());
-            $this->assertEquals(-500000.0, (float) $sheetGaji->getCell('B10')->getCalculatedValue());
+            $this->assertEquals(500000.0, (float) $sheetGaji->getCell('F12')->getCalculatedValue());
 
             // E. Uji Tutup Periode Bulan 4 (Roll-Over otomatis Hutang Modal & Defisit Gaji Helper ke Bulan 5) + Buka Periode
             $d4SebelumTutup = $service->siapkanDataRekapitulasi($bulan1, $tahun, null, $tim->id);
@@ -1955,6 +1957,214 @@ class KeuanganDanEkspor7SheetTest extends TestCase
                     @unlink($f);
                 }
                 @rmdir($dir2031);
+            }
+        }
+    }
+
+    public function test_premi_copilot_parsial_gaji_helper_individu_dan_all_include_mapping(): void
+    {
+        $tim = Tim::with(['drone', 'distrik'])->where('status_tim', 'aktif')->firstOrFail();
+        $admin = Pengguna::whereHas('peran', fn ($q) => $q->where('nama', \App\Models\Peran::ADMIN))->firstOrFail();
+        $pekerja = Pengguna::whereHas('peran', fn ($q) => $q->where('nama', \App\Models\Peran::PEKERJA_LAPANGAN))->firstOrFail();
+        $petak = Petak::where('distrik_id', $tim->distrik_id)->first() ?? Petak::firstOrFail();
+        $jenis = JenisPekerjaan::firstOrFail();
+
+        $bulan = 8;
+        $tahun = 2032;
+        $simpanAsli = $tim->only([
+            'persen_pph_adm',
+            'persentase_investor',
+            'premi_copilot_per_ha',
+            'gaji_pokok_copilot',
+            'uang_makan_copilot',
+            'skema_upah_helper',
+            'premi_helper_per_ha',
+            'premi_helper_spraying_per_ha',
+            'premi_helper_spreading_per_ha',
+            'gaji_pokok_helper',
+            'gaji_helper_individu',
+            'helper_dapat_uang_makan',
+            'hutang_modal_awal',
+        ]);
+
+        $spkIds = [];
+        $laporanIds = [];
+        $eksporPaths = [];
+
+        try {
+            $tim->update([
+                'persen_pph_adm' => 5.0,
+                'persentase_investor' => 15.0,
+                'premi_copilot_per_ha' => 10000.0,
+                'gaji_pokok_copilot' => 0.0,
+                'uang_makan_copilot' => 1000000.0,
+                'skema_upah_helper' => Tim::SKEMA_HELPER_PER_HEKTAR,
+                'premi_helper_per_ha' => 0.0,
+                'premi_helper_spraying_per_ha' => 0.0,
+                'premi_helper_spreading_per_ha' => 0.0,
+                'gaji_pokok_helper' => 2000000.0,
+                'gaji_helper_individu' => [
+                    'HelperA' => ['gaji_pokok' => 3500000, 'label_pokok' => 'Gaji Helper A'],
+                    'HelperB' => ['gaji_pokok' => 1400000, 'label_pokok' => 'Gaji Helper B (12 HK)'],
+                ],
+                'helper_dapat_uang_makan' => false,
+                'hutang_modal_awal' => 0.0,
+            ]);
+
+            $spk1 = Spk::create([
+                'nomor_spk' => 'SPK/TEST3FIX/2032/01',
+                'tanggal_spk' => '2032-08-01',
+                'periode_bulan' => $bulan,
+                'periode_tahun' => $tahun,
+                'distrik_id' => $tim->distrik_id,
+                'tim_id' => $tim->id,
+                'jenis_pekerjaan_id' => $jenis->id,
+                'diinput_oleh' => $admin->id,
+                'disetujui_oleh' => $admin->id,
+                'status_spk' => Spk::SELESAI,
+                'jenis_spk' => Spk::JENIS_RESMI,
+            ]);
+            $spkIds[] = $spk1->id;
+            DetailSpk::create(['spk_id' => $spk1->id, 'petak_id' => $petak->id, 'luas_target_ha' => 20.0]);
+
+            $lap1 = LaporanRealisasi::create([
+                'nomor_laporan' => 'REAL/TEST3FIX/01',
+                'tim_id' => $tim->id,
+                'nama_pilot' => 'Pilot Uji',
+                'nama_copilot' => 'Santo',
+                'nama_helper' => 'HelperA, HelperB',
+                'spk_id' => $spk1->id,
+                'tanggal_input' => '2032-08-02',
+                'periode_bulan' => $bulan,
+                'periode_tahun' => $tahun,
+                'distrik_id' => $tim->distrik_id,
+                'diinput_oleh' => $pekerja->id,
+                'diperiksa_oleh' => $admin->id,
+                'status_laporan' => LaporanRealisasi::DISETUJUI,
+            ]);
+            $laporanIds[] = $lap1->id;
+            DetailRealisasi::create([
+                'laporan_realisasi_id' => $lap1->id,
+                'tanggal_pekerjaan' => '2032-08-02',
+                'petak_id' => $petak->id,
+                'jenis_pekerjaan_id' => $jenis->id,
+                'luas_realisasi_ha' => 20.0,
+                'perlu_mapping' => true,
+                'tarif_per_ha' => 300000.0,
+                'tarif_mapping_per_ha' => 30000.0,
+                'status_pekerjaan' => 'selesai',
+                'status_penagihan' => DetailRealisasi::TAGIH_SPK,
+            ]);
+
+            $spk2 = Spk::create([
+                'nomor_spk' => 'SPK/TEST3FIX/2032/02',
+                'tanggal_spk' => '2032-08-03',
+                'periode_bulan' => $bulan,
+                'periode_tahun' => $tahun,
+                'distrik_id' => $tim->distrik_id,
+                'tim_id' => $tim->id,
+                'jenis_pekerjaan_id' => $jenis->id,
+                'diinput_oleh' => $admin->id,
+                'disetujui_oleh' => $admin->id,
+                'status_spk' => Spk::SELESAI,
+                'jenis_spk' => Spk::JENIS_RESMI,
+            ]);
+            $spkIds[] = $spk2->id;
+            DetailSpk::create(['spk_id' => $spk2->id, 'petak_id' => $petak->id, 'luas_target_ha' => 10.0]);
+
+            $lap2 = LaporanRealisasi::create([
+                'nomor_laporan' => 'REAL/TEST3FIX/02',
+                'tim_id' => $tim->id,
+                'nama_pilot' => 'Pilot Uji',
+                'nama_copilot' => null,
+                'nama_helper' => 'HelperA, HelperB',
+                'spk_id' => $spk2->id,
+                'tanggal_input' => '2032-08-04',
+                'periode_bulan' => $bulan,
+                'periode_tahun' => $tahun,
+                'distrik_id' => $tim->distrik_id,
+                'diinput_oleh' => $pekerja->id,
+                'diperiksa_oleh' => $admin->id,
+                'status_laporan' => LaporanRealisasi::DISETUJUI,
+            ]);
+            $laporanIds[] = $lap2->id;
+            DetailRealisasi::create([
+                'laporan_realisasi_id' => $lap2->id,
+                'tanggal_pekerjaan' => '2032-08-04',
+                'petak_id' => $petak->id,
+                'jenis_pekerjaan_id' => $jenis->id,
+                'luas_realisasi_ha' => 10.0,
+                'perlu_mapping' => false,
+                'tarif_per_ha' => 300000.0,
+                'tarif_mapping_per_ha' => 0.0,
+                'status_pekerjaan' => 'selesai',
+                'status_penagihan' => DetailRealisasi::TAGIH_SPK,
+            ]);
+
+            $service = app(EksporExcelService::class);
+            $d = $service->siapkanDataRekapitulasi($bulan, $tahun, null, $tim->id);
+
+            // Fix #2: Co-Pilot hanya dibayar atas 20 Ha yang mencantumkan Santo (bukan 30 Ha)
+            $slipCopilot = collect($d['daftarSlipKru'])->firstWhere('jabatan', 'CO-PILOT DRONE');
+            $this->assertNotNull($slipCopilot);
+            $this->assertEquals(200000.0, (float) $slipCopilot['premi']);
+            $this->assertEquals(1200000.0, (float) $slipCopilot['gaji_bersih']);
+
+            // Fix #3: Gaji helper individu berbeda nominalnya (HelperA 3.5jt, HelperB 1.4jt)
+            $slipHa = collect($d['daftarSlipKru'])->firstWhere('nama', 'HelperA');
+            $slipHb = collect($d['daftarSlipKru'])->firstWhere('nama', 'HelperB');
+            $this->assertEquals(3500000.0, (float) $slipHa['gaji_bersih']);
+            $this->assertEquals(1400000.0, (float) $slipHb['gaji_bersih']);
+
+            // Fix #1: ALL F24 hanya hasil pokok 80% (7.200.000), INCLUDE HARGA MAPPING kuning terpisah di G26 (600.000)
+            $res = $service->buatRekapitulasi($bulan, $tahun, null, $tim->id);
+            $eksporPaths[] = $res['path'];
+            $wb = IOFactory::load($res['path']);
+            $sheetAll = $wb->getSheetByName('ALL');
+            $sheetGaji = $wb->getSheetByName('GAJI');
+
+            $this->assertEquals(7200000.0, (float) $sheetAll->getCell('F24')->getCalculatedValue());
+            $this->assertStringContainsString('INCLUDE HARGA MAPPING', (string) $sheetAll->getCell('B26')->getValue());
+            $this->assertEquals('FFFF00', strtoupper($sheetAll->getStyle('B26')->getFill()->getStartColor()->getRGB()));
+            $this->assertEquals(600000.0, (float) $sheetAll->getCell('G26')->getCalculatedValue());
+
+            $rSantoInfo = null;
+            $rSantoPremiNominal = null;
+            foreach ($sheetGaji->getRowIterator() as $rowObj) {
+                $rIdx = $rowObj->getRowIndex();
+                if ($rSantoInfo === null && $sheetGaji->getCell("D{$rIdx}")->getValue() === 'SANTO') {
+                    $rSantoInfo = $rIdx + 3;
+                } elseif ($rSantoInfo !== null && $rSantoPremiNominal === null && str_starts_with((string) $sheetGaji->getCell("B{$rIdx}")->getValue(), 'Premi (')) {
+                    $rSantoPremiNominal = $rIdx;
+                    break;
+                }
+            }
+            $this->assertNotNull($rSantoInfo);
+            $this->assertNotNull($rSantoPremiNominal);
+            $this->assertEquals(20.0, (float) $sheetGaji->getCell("D{$rSantoInfo}")->getCalculatedValue());
+            $this->assertEquals(200000.0, (float) $sheetGaji->getCell("D{$rSantoPremiNominal}")->getCalculatedValue());
+        } finally {
+            $tim->update($simpanAsli);
+            foreach ($laporanIds as $id) {
+                DetailRealisasi::where('laporan_realisasi_id', $id)->delete();
+                LaporanRealisasi::where('id', $id)->delete();
+            }
+            foreach ($spkIds as $id) {
+                DetailSpk::where('spk_id', $id)->delete();
+                Spk::where('id', $id)->delete();
+            }
+            \App\Models\EksporLaporan::where('periode_tahun', $tahun)->delete();
+            foreach ($eksporPaths as $p) {
+                if (file_exists($p)) {
+                    @unlink($p);
+                }
+            }
+            $dir2032 = storage_path('app/public/ekspor/' . $tahun);
+            if (is_dir($dir2032)) {
+                foreach (glob($dir2032 . '/*') ?: [] as $f) {
+                    @unlink($f);
+                }
+                @rmdir($dir2032);
             }
         }
     }

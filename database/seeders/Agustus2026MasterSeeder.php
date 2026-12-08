@@ -196,6 +196,7 @@ class Agustus2026MasterSeeder extends Seeder
                 'tarif_helper_spreading_per_hari' => $tCfg['tarif_helper_spreading_per_hari'],
                 'gaji_pokok_pilot' => $tCfg['gaji_pokok_pilot'],
                 'gaji_pokok_helper' => $tCfg['gaji_pokok_helper'],
+                'gaji_helper_individu' => $tCfg['gaji_helper_individu'] ?? null,
                 'uang_makan_pilot' => $tCfg['uang_makan_pilot'],
                 'uang_makan_helper_per_hari' => $tCfg['uang_makan_helper_per_hari'],
                 'helper_dapat_uang_makan' => $tCfg['helper_dapat_uang_makan'],

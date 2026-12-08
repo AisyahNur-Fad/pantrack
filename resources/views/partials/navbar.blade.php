@@ -18,7 +18,9 @@
         {{ now()->translatedFormat('l, d F Y') }}
     </div>
 
-    <a href="{{ route('realisasi.index') }}" class="navbar__notif-tombol" title="Antrean Pemeriksaan">
+    <a href="{{ $pengguna->adalahAtasan() ? route('atasan.laporan.index', ['status' => 'belum_disetujui']) : route('realisasi.index') }}"
+       class="navbar__notif-tombol"
+       title="{{ $pengguna->adalahAtasan() ? 'Laporan Menunggu Persetujuan' : 'Antrean Pemeriksaan' }}">
         <i class="bi bi-bell"></i>
         <span class="navbar__notif-titik"></span>
     </a>

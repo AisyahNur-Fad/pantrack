@@ -4,6 +4,10 @@
     $maxDistrikHa = max(1, $distrikList->max(fn ($d) => max($d->luas_target, $d->luas_realisasi)));
     $momLuas = $atasan['pertumbuhanLuasMoM'] ?? null;
     $momHasil = $atasan['pertumbuhanHasilMoM'] ?? null;
+    $approvalStats = $atasan['ringkasanApproval'] ?? ['menunggu' => 0, 'disetujui' => 0, 'revisi' => 0, 'draft' => 0, 'total' => 0];
+    $daftarLaporanPeriode = $atasan['daftarLaporanPeriode'] ?? collect();
+    $rekapPerUnit = $atasan['rekapPerUnit'] ?? [];
+    $rekapUnitMap = $atasan['rekapUnitMap'] ?? [];
 @endphp
 
 <div class="dasbor-baris-atas">
@@ -11,15 +15,15 @@
     <div class="sapaan-modern">
         <div class="sapaan-modern__konten">
             <span class="sapaan-modern__peran">
-                <i class="bi bi-person-badge"></i> {{ $pengguna->label_peran }}
+                <i class="bi bi-person-badge"></i> {{ $pengguna->label_peran }} (Mode Pantau &amp; Persetujuan)
             </span>
             <h1 class="sapaan-modern__judul">{{ $sapaanWaktu }}, {{ $pengguna->nama_lengkap }}! ☀️</h1>
             <p class="sapaan-modern__deskripsi">
-                Executive Overview: Pantau kinerja makro proyek perkebunan, efisiensi konsumsi BBM unit drone, tren pertumbuhan bulanan, serta pembagian hasil BAP resmi 80/15/5.
+                Executive Overview: Pantau total pendapatan keseluruhan seluruh unit drone, total pengeluaran &amp; profit bersih, serta setujui (approve) laporan operasional yang telah disusun Admin.
             </p>
-            <a href="{{ route('ekspor.index') }}" class="sapaan-modern__aksi">
-                <i class="bi bi-file-earmark-bar-graph"></i>
-                <span>Laporan Operasional</span>
+            <a href="{{ route('atasan.laporan.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="sapaan-modern__aksi">
+                <i class="bi bi-check2-square"></i>
+                <span>Laporan &amp; Persetujuan ({{ $approvalStats['menunggu'] ?? 0 }} Menunggu)</span>
             </a>
         </div>
         <div class="sapaan-modern__grafik sembunyi-mobile">
@@ -59,11 +63,11 @@
 
         <div class="kartu-antrean kartu-antrean--hijau">
             <div>
-                <div class="kartu-antrean__ikon"><i class="bi bi-pie-chart"></i></div>
-                <div class="kartu-antrean__label">Status Disetujui</div>
-                <div class="kartu-antrean__nilai">{{ $persenDisetujui }}%</div>
+                <div class="kartu-antrean__ikon"><i class="bi bi-check2-square"></i></div>
+                <div class="kartu-antrean__label">Persetujuan Laporan</div>
+                <div class="kartu-antrean__nilai">{{ $approvalStats['menunggu'] ?? 0 }} <small style="font-size: 13px;">Menunggu</small></div>
             </div>
-            <div class="kartu-antrean__tautan">{{ $jumlahDisetujui }} dari {{ $totalLaporan }} laporan</div>
+            <div class="kartu-antrean__tautan">{{ $approvalStats['disetujui'] ?? 0 }} disetujui · {{ $approvalStats['total'] ?? 0 }} arsip periode ini</div>
         </div>
     </div>
 </div>
@@ -163,11 +167,13 @@
         </div>
         <div>
             <div class="kartu-kpi__label">Estimasi Profit Bersih</div>
-            <div class="kartu-kpi__nilai" style="font-size: 19px;">Rp {{ number_format($atasan['estimasiProfitBersih'] ?? 0, 0, ',', '.') }}</div>
+            <div class="kartu-kpi__nilai" style="font-size: 19px; color: {{ ($atasan['totalProfitBersih'] ?? 0) < 0 ? '#dc2626' : '#0f172a' }};">
+                Rp {{ number_format($atasan['totalProfitBersih'] ?? ($atasan['estimasiProfitBersih'] ?? 0), 0, ',', '.') }}
+            </div>
         </div>
         <div class="kartu-kpi__bawah">
-            <div class="kartu-kpi__keterangan"><span>Setelah biaya operasional unit</span><i class="bi bi-stars"></i></div>
-            <div class="kartu-kpi__progres"><div class="kartu-kpi__progres-isi" style="width: {{ min(100, $atasan['marginProfitPersen'] ?? 70) }}%;"></div></div>
+            <div class="kartu-kpi__keterangan"><span>Biaya &amp; Gaji: Rp {{ number_format($atasan['totalPengeluaranBon'] ?? 0, 0, ',', '.') }}</span><i class="bi bi-stars"></i></div>
+            <div class="kartu-kpi__progres"><div class="kartu-kpi__progres-isi" style="width: {{ max(0, min(100, $atasan['marginProfitPersen'] ?? 70)) }}%;"></div></div>
         </div>
     </div>
 </div>
@@ -283,10 +289,9 @@
             <h3 class="chart-kartu__judul">
                 <i class="bi bi-pie-chart text-emerald-600"></i> Status Laporan Realisasi — {{ $periode }}
             </h3>
-            <a href="{{ route('realisasi.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="text-xs font-semibold text-emerald-700 hover:underline flex items-center gap-1" title="Buka seluruh laporan realisasi periode ini">
+            <span class="text-xs font-semibold text-emerald-700 flex items-center gap-1">
                 <span>Total: {{ $totalLaporan }} Laporan</span>
-                <i class="bi bi-arrow-right"></i>
-            </a>
+            </span>
         </div>
         <div class="chart-kartu__badan">
             @if ($totalLaporan === 0)
@@ -298,33 +303,24 @@
                             <circle cx="60" cy="60" r="45" fill="none" stroke="#eef3f0" stroke-width="12" />
                             @foreach ($donutSegmen as $kode => $seg)
                                 @if ($seg['stroke'] > 0)
-                                    <a href="{{ route('realisasi.index', ['status' => $kode, 'bulan' => $bulan, 'tahun' => $tahun]) }}"
-                                       aria-label="Lihat laporan {{ $seg['label'] }} ({{ $seg['jumlah'] }} laporan)">
-                                        <circle cx="60" cy="60" r="45" fill="none"
-                                                stroke="{{ $seg['warna'] }}"
-                                                stroke-width="12"
-                                                stroke-dasharray="{{ $seg['stroke'] }} {{ $kelilingDonut - $seg['stroke'] }}"
-                                                stroke-dashoffset="{{ $seg['offset'] }}"
-                                                class="chart-donut-segment"
-                                                title="{{ $seg['label'] }}: {{ $seg['jumlah'] }} laporan ({{ $seg['persen'] }}%) &mdash; Klik untuk melihat" />
-                                    </a>
+                                    <circle cx="60" cy="60" r="45" fill="none"
+                                            stroke="{{ $seg['warna'] }}"
+                                            stroke-width="12"
+                                            stroke-dasharray="{{ $seg['stroke'] }} {{ $kelilingDonut - $seg['stroke'] }}"
+                                            stroke-dashoffset="{{ $seg['offset'] }}"
+                                            class="chart-donut-segment"
+                                            title="{{ $seg['label'] }}: {{ $seg['jumlah'] }} laporan ({{ $seg['persen'] }}%)" />
                                 @endif
                             @endforeach
                         </svg>
-                        <a href="{{ route('realisasi.index', ['status' => 'disetujui', 'bulan' => $bulan, 'tahun' => $tahun]) }}"
-                           class="chart-donut-tengah"
-                           style="text-decoration: none; pointer-events: auto; cursor: pointer;"
-                           title="Lihat laporan berstatus Disetujui">
+                        <div class="chart-donut-tengah">
                             <span class="chart-donut-tengah__persen">{{ $persenDisetujui }}%</span>
                             <span class="chart-donut-tengah__label">Disetujui</span>
-                        </a>
+                        </div>
                     </div>
                     <div class="chart-donut-daftar">
                         @foreach ($donutSegmen as $kode => $seg)
-                            <a href="{{ route('realisasi.index', ['status' => $kode, 'bulan' => $bulan, 'tahun' => $tahun]) }}"
-                               class="chart-donut-baris chart-donut-baris--tautan"
-                               style="text-decoration: none; color: inherit; cursor: pointer;"
-                               title="Buka daftar laporan {{ $seg['label'] }} ({{ $seg['jumlah'] }} laporan)">
+                            <div class="chart-donut-baris">
                                 <span class="chart-donut-baris__label">
                                     <span class="chart-donut-baris__titik" style="background: {{ $seg['warna'] }};"></span>
                                     {{ $seg['label'] }}
@@ -332,9 +328,8 @@
                                 <span class="chart-donut-baris__nilai">
                                     <strong>{{ $seg['jumlah'] }}</strong>
                                     <span class="chart-donut-baris__persen">{{ $seg['persen'] }}%</span>
-                                    <i class="bi bi-chevron-right text-slate-400 ms-1" style="font-size: 11px;"></i>
                                 </span>
-                            </a>
+                            </div>
                         @endforeach
                     </div>
                 </div>
@@ -343,10 +338,9 @@
                 <div class="chart-bar-tumpuk" title="Distribusi Status Laporan">
                     @foreach ($donutSegmen as $kode => $seg)
                         @if ($seg['persen'] > 0)
-                            <a href="{{ route('realisasi.index', ['status' => $kode, 'bulan' => $bulan, 'tahun' => $tahun]) }}"
-                               class="chart-bar-tumpuk__segmen"
-                               style="width: {{ $seg['persen'] }}%; background: {{ $seg['warna'] }}; display: block; height: 100%; cursor: pointer;"
-                               title="{{ $seg['label'] }}: {{ $seg['jumlah'] }} laporan ({{ $seg['persen'] }}%) &mdash; Klik untuk melihat"></a>
+                            <div class="chart-bar-tumpuk__segmen"
+                                 style="width: {{ $seg['persen'] }}%; background: {{ $seg['warna'] }}; height: 100%;"
+                                 title="{{ $seg['label'] }}: {{ $seg['jumlah'] }} laporan ({{ $seg['persen'] }}%)"></div>
                         @endif
                     @endforeach
                 </div>
@@ -377,5 +371,154 @@
                 <x-kosong rapat ikon="bi-people" judul="Belum ada data tim periode ini" />
             @endforelse
         </div>
+    </div>
+</div>
+
+{{-- 3. Rekap Total Keuangan Keseluruhan Per Unit Drone (Mode Pantau Atasan) --}}
+<div class="kartu-modern mt-5 mb-5">
+    <div class="kartu-modern__kepala flex justify-between items-center flex-wrap gap-2">
+        <div>
+            <h3 class="kartu-modern__judul flex items-center gap-2">
+                <i class="bi bi-buildings text-emerald-600"></i> Ringkasan Pendapatan &amp; Profit Keseluruhan Per Unit ({{ $periode }})
+            </h3>
+        </div>
+        <span class="lencana lencana--netral">{{ count($rekapPerUnit) }} Unit Aktif</span>
+    </div>
+    <div class="kartu-modern__badan" style="padding: 0;">
+        @if ($rekapPerUnit === [])
+            <x-kosong rapat ikon="bi-bar-chart" judul="Belum ada rekap keuangan unit pada periode ini" />
+        @else
+            <div class="tabel-bungkus">
+                <table class="tabel-mini-modern">
+                    <thead>
+                        <tr>
+                            <th>Unit</th>
+                            <th>Distrik / Pilot</th>
+                            <th class="angka">Realisasi</th>
+                            <th class="angka">Total Pendapatan</th>
+                            <th class="angka">Biaya &amp; Gaji</th>
+                            <th class="angka">Profit Bersih</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($rekapPerUnit as $u)
+                            <tr>
+                                <td class="font-bold text-slate-900">Drone {{ $u['nomor_drone'] }}</td>
+                                <td>{{ $u['distrik'] }} · <span class="text-slate-500">{{ $u['pilot'] }}</span></td>
+                                <td class="angka">{{ number_format($u['luas_realisasi'], 2, ',', '.') }} Ha</td>
+                                <td class="angka font-semibold">Rp {{ number_format($u['total_pendapatan'], 0, ',', '.') }}</td>
+                                <td class="angka text-slate-600">Rp {{ number_format($u['total_pengeluaran'], 0, ',', '.') }}</td>
+                                <td class="angka font-bold" style="color: {{ $u['profit_bersih'] < 0 ? '#dc2626' : '#059669' }};">
+                                    Rp {{ number_format($u['profit_bersih'], 0, ',', '.') }}
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot>
+                        <tr style="background: #f8fafc; font-weight: 700;">
+                            <td colspan="2">TOTAL KESELURUHAN SEMUA UNIT</td>
+                            <td class="angka">{{ number_format($atasan['luasRealisasi'] ?? 0, 2, ',', '.') }} Ha</td>
+                            <td class="angka">Rp {{ number_format($atasan['totalNilai'] ?? 0, 0, ',', '.') }}</td>
+                            <td class="angka">Rp {{ number_format($atasan['totalPengeluaranBon'] ?? 0, 0, ',', '.') }}</td>
+                            <td class="angka" style="color: {{ ($atasan['totalProfitBersih'] ?? 0) < 0 ? '#dc2626' : '#059669' }};">
+                                Rp {{ number_format($atasan['totalProfitBersih'] ?? 0, 0, ',', '.') }}
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        @endif
+    </div>
+</div>
+
+{{-- 4. Persetujuan Laporan Operasional yang Dibuat Admin --}}
+<div id="persetujuan-atasan" class="kartu-modern">
+    <div class="kartu-modern__kepala flex justify-between items-center flex-wrap gap-2">
+        <div>
+            <h3 class="kartu-modern__judul flex items-center gap-2">
+                <i class="bi bi-check2-circle text-emerald-600"></i> Persetujuan Laporan Operasional Admin — {{ $periode }}
+            </h3>
+            <p class="teks-pudar teks-kecil mb-0">Atasan memantau berkas laporan yang sudah dibuat Admin lalu menyetujui (Approve) atau meminta revisi.</p>
+        </div>
+        <div class="flex gap-2 items-center flex-wrap">
+            <span class="lencana lencana--kuning">{{ $approvalStats['menunggu'] ?? 0 }} Menunggu</span>
+            <span class="lencana lencana--hijau">{{ $approvalStats['disetujui'] ?? 0 }} Disetujui</span>
+            <a href="{{ route('atasan.laporan.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="tombol tombol--garis tombol--kecil">
+                <i class="bi bi-funnel"></i> Filter Sudah / Belum Disetujui
+            </a>
+        </div>
+    </div>
+    <div class="kartu-modern__badan" style="padding: 0;">
+        @if ($daftarLaporanPeriode->isEmpty())
+            <x-kosong rapat ikon="bi-file-earmark-check" judul="Belum ada laporan operasional Admin yang diterbitkan pada periode ini" />
+        @else
+            <div class="tabel-bungkus">
+                <table class="tabel-mini-modern">
+                    <thead>
+                        <tr>
+                            <th>Unit &amp; Berkas</th>
+                            <th>Dibuat / Diajukan Admin</th>
+                            <th class="angka">Profit Bersih</th>
+                            <th>Status</th>
+                            <th>Berkas</th>
+                            <th class="aksi">Detail</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($daftarLaporanPeriode as $lap)
+                            @php
+                                $statusP = $lap->status_persetujuan ?? \App\Models\EksporLaporan::STATUS_DRAFT;
+                                $unitMetric = $lap->tim_id ? ($rekapUnitMap[$lap->tim_id] ?? null) : null;
+                                $badgeClass = match ($statusP) {
+                                    'disetujui' => 'lencana--hijau',
+                                    'menunggu_persetujuan' => 'lencana--kuning',
+                                    'perlu_revisi' => 'lencana--merah',
+                                    default => 'lencana--netral',
+                                };
+                            @endphp
+                            <tr>
+                                <td style="min-width: 200px; max-width: 260px;">
+                                    <div class="font-bold text-slate-900">
+                                        Unit {{ $lap->drone?->nomor_drone ?? $lap->tim?->drone?->nomor_drone ?? '-' }}
+                                        &middot; {{ $lap->tim?->nama_tim ?? 'Semua Unit' }}
+                                    </div>
+                                    <div class="text-xs text-slate-500" style="word-break: break-word;">{{ $lap->nama_berkas }} ({{ $lap->jumlah_baris }} baris)</div>
+                                </td>
+                                <td>
+                                    <div>{{ $lap->pengaju?->nama_lengkap ?? $lap->pengekspor?->nama_lengkap ?? 'Admin' }}</div>
+                                    <div class="text-xs text-slate-400">
+                                        {{ ($lap->waktu_pengajuan ?? $lap->waktu_ekspor)?->translatedFormat('d M Y H:i') }} WIB
+                                    </div>
+                                </td>
+                                <td class="angka font-bold" style="color: {{ ($unitMetric['profit_bersih'] ?? 0) < 0 ? '#dc2626' : '#059669' }};">
+                                    {{ $unitMetric ? 'Rp ' . number_format($unitMetric['profit_bersih'], 0, ',', '.') : '-' }}
+                                </td>
+                                <td>
+                                    <span class="lencana {{ $badgeClass }}">{{ $lap->label_status_persetujuan }}</span>
+                                    @if ($lap->catatan_atasan)
+                                        <div class="text-xs text-rose-600 mt-1">Catatan: {{ $lap->catatan_atasan }}</div>
+                                    @endif
+                                </td>
+                                <td>
+                                    <div class="flex gap-1">
+                                        <a href="{{ route('ekspor.unduh', $lap) }}" class="tombol tombol--garis tombol--kecil" title="Lihat / Unduh Excel">
+                                            <i class="bi bi-file-earmark-excel teks-sukses"></i> Excel
+                                        </a>
+                                        <a href="{{ route('ekspor.unduh-pdf', $lap) }}" class="tombol tombol--garis tombol--kecil" title="Lihat / Unduh PDF">
+                                            <i class="bi bi-file-earmark-pdf teks-bahaya"></i> PDF
+                                        </a>
+                                    </div>
+                                </td>
+                                <td class="aksi">
+                                    <a href="{{ route('atasan.laporan.show', $lap) }}" class="tombol tombol--utama tombol--kecil" title="Buka detail laporan untuk menyetujui atau meminta revisi">
+                                        <i class="bi bi-eye"></i> Detail
+                                    </a>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
     </div>
 </div>

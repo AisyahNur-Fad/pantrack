@@ -22,22 +22,24 @@ use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Color;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
- * Layanan pembuatan laporan rekapitulasi realisasi & keuangan resmi 8-Sheet (.xlsx) dan PDF (.pdf) berformula aktif.
+ * Layanan pembuatan laporan rekapitulasi realisasi & keuangan resmi (.xlsx & .pdf) berformula aktif.
  *
- * Mengikuti standar penutupan buku operasional bulanan PT. Panlibata Andalas Bertuah / Drone Bertuah:
- *  Sheet 1: Cover (Pengesahan Unit & Direksi)
- *  Sheet 2: Rekap Profit & Bon (Hasil Unit Dinamis %, ADM/PPH %, Investor %, Pengeluaran Bon, Profit, & Piutang)
- *  Sheet 3: Lampiran Realisasi (Standar 11/14 Kolom Resmi Realisasi Petak)
- *  Sheet 4: Slip Gaji (Pilot, Co-Pilot, Helper, Pengurus Ketek, & Admin Tim)
- *  Sheet 5: Rincian Operasional & Bon (Operasional Lapangan + BBM, Sparepart/PI, Kasbon Kru, Sewa/Ketek/Langsir/Biaya Khusus)
- *  Sheet 6: Ransum & Kantin (Bon Ransum, Bon Kantin per Warung/Vendor, & Pembagian Beban Kru)
- *  Sheet 7: BAP Pembayaran (Berita Acara Pembayaran 2-Blok Resmi & Rekapitulasi Akhir)
- *  Sheet 8: Pengajuan Transfer (Daftar Transfer Siap Bayar Finance untuk Kru, Vendor Kantin, Operasional, & Owner)
+ * Urutan & tata letak Excel mengikuti format standar workbook PANTRACK / Drone Bertuah:
+ *  Sheet 1: COVER (Pengesahan Unit & Direksi)
+ *  Sheet 2: ALL (Rekapitulasi Hasil Pekerjaan, ADM/Investor, Bon Operasional, Profit & Pembayaran)
+ *  Sheet 3: LAMPIRAN (Rincian Hasil Pekerjaan Per Petak & Basis Premi Kru)
+ *  Sheet 4 (Kondisional): HUTANG MODAL (Mutasi Pelunasan Hutang Modal Unit)
+ *  Sheet 5: OPS (Rincian Operasional + BBM Terverifikasi, Sparepart, Dana Kasbon, & Biaya Lain)
+ *  Sheet 6: KASBON (Blok Kasbon Dana Cash, Min Hasil Lalu, & Bon Kantin/Ransum per Vendor)
+ *  Sheet 7: GAJI (Slip Gaji Pendapatan vs Potongan Bersebelahan per Kru & Admin)
+ *  Sheet 8: ALL RINCIAN (Ringkasan Rincian Biaya, Pembayaran Kantor, & Rekap Profit Berwarna)
+ *  Sheet 9: PENGAJUAN (Rekap Pengajuan Transfer Siap Bayar Finance)
  */
 class EksporExcelService
 {
@@ -137,7 +139,11 @@ class EksporExcelService
             'spreading' => 0.0,
             'umum' => 0.0,
         ];
+        $luasPremiCopilot = 0.0;
+        $adaLaporanDenganCopilot = false;
         $kategoriPerTanggal = [];
+        $tanggalPerHelper = [];
+        $luasPerHelper = [];
 
         // Carry-over lintas bulan: catat pasangan (SPK + Petak) yang sudah ditagihkan pada periode sebelum periode ini
         $batasAwalPeriode = ($tanggalMulai && $tanggalSelesai)
@@ -264,9 +270,30 @@ class EksporExcelService
                 : $luasRealisasi;
             $luasPremiPerKategori[$kategoriApp] = ($luasPremiPerKategori[$kategoriApp] ?? 0.0) + $luasPremiBaris;
 
+            $copilotRowNama = trim((string) ($laporan?->nama_copilot ?? ''));
+            if ($copilotRowNama !== '' && $copilotRowNama !== '-' && strtoupper($copilotRowNama) !== 'VACANT') {
+                $adaLaporanDenganCopilot = true;
+                $luasPremiCopilot += $luasPremiBaris;
+            }
+
             if ($d->tanggal_pekerjaan) {
                 $tglKey = $d->tanggal_pekerjaan instanceof Carbon ? $d->tanggal_pekerjaan->toDateString() : (string) $d->tanggal_pekerjaan;
                 $kategoriPerTanggal[$tglKey][$kategoriApp] = true;
+            }
+
+            $helperBarisList = ! empty($laporan?->daftar_helper)
+                ? $laporan->daftar_helper
+                : (trim((string) ($laporan?->nama_helper ?? '')) !== '' ? [trim((string) $laporan->nama_helper)] : []);
+            foreach ($helperBarisList as $hBaris) {
+                $hLower = strtolower(trim((string) $hBaris));
+                if ($hLower === '' || $hLower === '-' || $hLower === 'vacant') {
+                    continue;
+                }
+                if ($d->tanggal_pekerjaan) {
+                    $tglKeyH = $d->tanggal_pekerjaan instanceof Carbon ? $d->tanggal_pekerjaan->toDateString() : (string) $d->tanggal_pekerjaan;
+                    $tanggalPerHelper[$hLower][$tglKeyH][$kategoriApp] = true;
+                }
+                $luasPerHelper[$hLower] = ($luasPerHelper[$hLower] ?? 0.0) + $luasPremiBaris;
             }
 
             $tanggalCheck = $laporan?->tanggal_pemeriksaan
@@ -848,6 +875,8 @@ class EksporExcelService
             $cariRekeningKru($namaPilot)
         );
 
+        $luasCopilotEfektif = $adaLaporanDenganCopilot ? $luasPremiCopilot : $totalLuasPremiKru;
+        $copilotParsial = $adaLaporanDenganCopilot && abs($luasCopilotEfektif - $totalLuasPremiKru) > 0.005;
         if ($namaCopilot) {
             $daftarSlipKru[] = $buatSlip(
                 'CO-PILOT DRONE',
@@ -856,14 +885,14 @@ class EksporExcelService
                 $gajiPokokCopilotEfektif,
                 'Uang Makan Co-Pilot Bulanan' . $suffixProrataCopilot,
                 $uangMakanCopilotEfektif,
-                'Premi (' . number_format($totalLuasPremiKru, 2) . ' Ha @ Rp ' . number_format($premiCopilotPerHa, 0, ',', '.') . ')',
-                $totalLuasPremiKru * $premiCopilotPerHa,
+                'Premi (' . number_format($luasCopilotEfektif, 2) . ' Ha @ Rp ' . number_format($premiCopilotPerHa, 0, ',', '.') . ')',
+                $luasCopilotEfektif * $premiCopilotPerHa,
                 $kasbonCopilot,
                 $ransumPerKruMap['copilot'] ?? $ransumPerOrang,
                 false,
                 [[
-                    'label' => 'Premi (' . number_format($totalLuasPremiKru, 2) . ' Ha @ Rp ' . number_format($premiCopilotPerHa, 0, ',', '.') . ')',
-                    'nominal' => $totalLuasPremiKru * $premiCopilotPerHa,
+                    'label' => 'Premi (' . number_format($luasCopilotEfektif, 2) . ' Ha @ Rp ' . number_format($premiCopilotPerHa, 0, ',', '.') . ')',
+                    'nominal' => $luasCopilotEfektif * $premiCopilotPerHa,
                     'formula_key' => 'total_premi',
                     'tarif' => $premiCopilotPerHa,
                     'is_borongan' => true,
@@ -871,24 +900,115 @@ class EksporExcelService
                 $minHasilCopilot,
                 $cariRekeningKru($namaCopilot)
             );
+            $daftarSlipKru[array_key_last($daftarSlipKru)]['luas_premi_slip'] = $luasCopilotEfektif;
+            $daftarSlipKru[array_key_last($daftarSlipKru)]['copilot_parsial'] = $copilotParsial;
+        }
+
+        $helperIndivMap = [];
+        if (is_array($tim?->gaji_helper_individu)) {
+            foreach ($tim->gaji_helper_individu as $kH => $vH) {
+                if (is_array($vH)) {
+                    $helperIndivMap[strtolower(trim((string) $kH))] = $vH;
+                }
+            }
         }
 
         $jumlahHelperAktif = count($daftarHelperAktif);
         foreach ($daftarHelperAktif as $idxHelper => $namaHelperItem) {
             $jabatanHelper = $jumlahHelperAktif === 1 ? 'HELPER LAPANGAN' : 'HELPER ' . ($idxHelper + 1);
+            $hLower = strtolower(trim((string) $namaHelperItem));
+            $cfgH = $helperIndivMap[$hLower] ?? null;
+
+            $pokokItem = $gajiPokokHelper;
+            $labelPokokItem = $pokokItem > 0 ? 'Gaji Pokok Helper' : null;
+            $makanItem = $uangMakanHelper;
+            $labelMakanItem = $labelMakanHelper;
+            $premiItemsItem = $premiHelperItems;
+            $upahItem = $upahHelperSatuan;
+            $labelUpahItem = $labelUpahHelper;
+
+            if ($cfgH !== null) {
+                if (array_key_exists('gaji_pokok', $cfgH)) {
+                    $pokokItem = (float) $cfgH['gaji_pokok'];
+                    $labelPokokItem = $pokokItem > 0 ? ($cfgH['label_pokok'] ?? 'Gaji Pokok Helper') : null;
+                }
+                if (array_key_exists('makan', $cfgH)) {
+                    $makanItem = (float) $cfgH['makan'];
+                    $labelMakanItem = $makanItem > 0 ? ($cfgH['label_makan'] ?? 'Uang Makan Helper') : null;
+                } elseif (isset($cfgH['hari_kerja'])) {
+                    $hkCfg = (int) $cfgH['hari_kerja'];
+                    $makanItem = $helperDapatMakan ? (float) ($hkCfg * $tarifMakanHelperPerHari) : 0.0;
+                    $labelMakanItem = $helperDapatMakan ? ('Uang Makan (' . $hkCfg . ' Hari @ Rp ' . number_format($tarifMakanHelperPerHari, 0, ',', '.') . ')') : null;
+                }
+
+                if (array_key_exists('upah_harian', $cfgH)) {
+                    $upahItem = (float) $cfgH['upah_harian'];
+                    $labelUpahItem = $cfgH['label_premi'] ?? 'Upah Harian Helper';
+                    $premiItemsItem = [['label' => $labelUpahItem, 'nominal' => $upahItem]];
+                } elseif (isset($cfgH['hari_kerja']) || isset($cfgH['tarif_harian'])) {
+                    $hkCfg = (int) ($cfgH['hari_kerja'] ?? (! empty($tanggalPerHelper[$hLower]) ? count($tanggalPerHelper[$hLower]) : $hariKerjaHelper));
+                    $tarifHCfg = (float) ($cfgH['tarif_harian'] ?? $tarifHelperPerHari);
+                    $upahItem = (float) ($hkCfg * $tarifHCfg);
+                    $labelUpahItem = $cfgH['label_premi'] ?? ('Upah Harian (' . $hkCfg . ' Hari @ Rp ' . number_format($tarifHCfg, 0, ',', '.') . ')');
+                    $premiItemsItem = [['label' => $labelUpahItem, 'nominal' => $upahItem]];
+                } elseif (array_key_exists('premi', $cfgH)) {
+                    $upahItem = (float) $cfgH['premi'];
+                    $labelUpahItem = $cfgH['label_premi'] ?? $labelUpahHelper;
+                    $premiItemsItem = [['label' => $labelUpahItem, 'nominal' => $upahItem]];
+                }
+            } elseif ($skemaHelper === Tim::SKEMA_HELPER_HARIAN && ! empty($tanggalPerHelper[$hLower]) && count($tanggalPerHelper[$hLower]) !== $hariKerjaHelper) {
+                $tglMapH = $tanggalPerHelper[$hLower];
+                $hariH = count($tglMapH);
+                $makanItem = $helperDapatMakan ? (float) ($hariH * $tarifMakanHelperPerHari) : 0.0;
+                $labelMakanItem = $helperDapatMakan ? ('Uang Makan (' . $hariH . ' Hari @ Rp ' . number_format($tarifMakanHelperPerHari, 0, ',', '.') . ')') : null;
+
+                $tarifHarianSpray = $tim ? $tim->tarifHelperHarianUntuk('spraying') : $tarifHelperPerHari;
+                $tarifHarianSpread = $tim ? $tim->tarifHelperHarianUntuk('spreading') : $tarifHelperPerHari;
+                $hariSprayH = 0;
+                $hariSpreadH = 0;
+                foreach ($tglMapH as $catsH) {
+                    if (! empty($catsH['spreading'])) {
+                        $hariSpreadH++;
+                    } else {
+                        $hariSprayH++;
+                    }
+                }
+                $premiItemsItem = [];
+                if ($hariSpreadH > 0 && abs($tarifHarianSpread - $tarifHarianSpray) > 0.01) {
+                    if ($hariSprayH > 0) {
+                        $premiItemsItem[] = [
+                            'label' => 'Upah Harian Spraying (' . $hariSprayH . ' Hari @ Rp ' . number_format($tarifHarianSpray, 0, ',', '.') . ')',
+                            'nominal' => (float) ($hariSprayH * $tarifHarianSpray),
+                        ];
+                    }
+                    $premiItemsItem[] = [
+                        'label' => 'Upah Harian Spreading (' . $hariSpreadH . ' Hari @ Rp ' . number_format($tarifHarianSpread, 0, ',', '.') . ')',
+                        'nominal' => (float) ($hariSpreadH * $tarifHarianSpread),
+                    ];
+                } else {
+                    $tarifEffH = ($hariSpreadH > 0 && $hariSprayH === 0) ? $tarifHarianSpread : $tarifHarianSpray;
+                    $premiItemsItem[] = [
+                        'label' => 'Upah Harian (' . $hariH . ' Hari @ Rp ' . number_format($tarifEffH, 0, ',', '.') . ')',
+                        'nominal' => (float) ($hariH * $tarifEffH),
+                    ];
+                }
+                $upahItem = (float) array_sum(array_column($premiItemsItem, 'nominal'));
+                $labelUpahItem = count($premiItemsItem) === 1 ? $premiItemsItem[0]['label'] : ('Upah Harian Gabungan (' . $hariH . ' Hari)');
+            }
+
             $daftarSlipKru[] = $buatSlip(
                 $jabatanHelper,
                 $namaHelperItem,
-                $gajiPokokHelper > 0 ? 'Gaji Pokok Helper' : null,
-                $gajiPokokHelper,
-                $labelMakanHelper,
-                $uangMakanHelper,
-                $labelUpahHelper,
-                $upahHelperSatuan,
+                $labelPokokItem,
+                $pokokItem,
+                $labelMakanItem,
+                $makanItem,
+                $labelUpahItem,
+                $upahItem,
                 $kasbonPerHelper[$idxHelper] ?? 0.0,
                 $ransumPerKruMap['helper_' . $idxHelper] ?? $ransumPerOrang,
                 false,
-                $premiHelperItems,
+                $premiItemsItem,
                 $minHasilPerHelper[$idxHelper] ?? 0.0,
                 $cariRekeningKru($namaHelperItem)
             );
@@ -1114,7 +1234,8 @@ class EksporExcelService
         ?string $tanggalMulai = null,
         ?string $tanggalSelesai = null,
         bool $tampilkanHarga = true,
-        ?int $droneId = null
+        ?int $droneId = null,
+        bool $catatRiwayat = true
     ): array {
         $d = $this->siapkanDataRekapitulasi(
             $bulan,
@@ -1134,66 +1255,66 @@ class EksporExcelService
         $spreadsheet->getDefaultStyle()->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
 
         if ($tampilkanHarga) {
-            // Alokasi 8 sheet dasar (plus sheet kondisional 'Hutang Modal' jika unit memiliki saldo hutang modal):
-            // Cover -> Rekap Profit & Bon -> Lampiran Realisasi -> [Hutang Modal] -> Slip Gaji -> Rincian Operasional -> Ransum & Kantin -> BAP Pembayaran -> Pengajuan Transfer
+            // Urutan & nama sheet sesuai standar Excel pengguna:
+            // COVER -> ALL -> LAMPIRAN -> [HUTANG MODAL] -> OPS -> KASBON -> GAJI -> ALL RINCIAN -> PENGAJUAN
             $sheetCover = $spreadsheet->getActiveSheet();
-            $sheetCover->setTitle('Cover');
+            $sheetCover->setTitle('COVER');
 
-            $sheetProfit = $spreadsheet->createSheet();
-            $sheetProfit->setTitle('Rekap Profit & Bon');
+            $sheetAll = $spreadsheet->createSheet();
+            $sheetAll->setTitle('ALL');
 
-            $sheetRealisasi = $spreadsheet->createSheet();
-            $sheetRealisasi->setTitle('Lampiran Realisasi');
+            $sheetLampiran = $spreadsheet->createSheet();
+            $sheetLampiran->setTitle('LAMPIRAN');
 
             $adaHutangModal = ((float) ($d['hutangModalAwal'] ?? 0)) > 0;
             $sheetHutangModal = null;
             if ($adaHutangModal) {
                 $sheetHutangModal = $spreadsheet->createSheet();
-                $sheetHutangModal->setTitle('Hutang Modal');
+                $sheetHutangModal->setTitle('HUTANG MODAL');
             }
+
+            $sheetOps = $spreadsheet->createSheet();
+            $sheetOps->setTitle('OPS');
+
+            $sheetKasbon = $spreadsheet->createSheet();
+            $sheetKasbon->setTitle('KASBON');
 
             $sheetGaji = $spreadsheet->createSheet();
-            $sheetGaji->setTitle('Slip Gaji');
+            $sheetGaji->setTitle('GAJI');
 
-            $sheetOperasional = $spreadsheet->createSheet();
-            $sheetOperasional->setTitle('Rincian Operasional');
-
-            $sheetRansum = $spreadsheet->createSheet();
-            $sheetRansum->setTitle('Ransum & Kantin');
-
-            $sheetBap = $spreadsheet->createSheet();
-            $sheetBap->setTitle('BAP Pembayaran');
+            $sheetAllRincian = $spreadsheet->createSheet();
+            $sheetAllRincian->setTitle('ALL RINCIAN');
 
             $sheetPengajuan = $spreadsheet->createSheet();
-            $sheetPengajuan->setTitle('Pengajuan Transfer');
+            $sheetPengajuan->setTitle('PENGAJUAN');
 
-            // Susun sheet sumber detail lebih dulu (Realisasi, Ops, Ransum) lalu Slip Gaji agar seluruh formula berantai eksak
-            $coordsRealisasi = $this->susunSheetRealisasi($sheetRealisasi, $d['daftarBarisRealisasi'], $d['labelPeriode'], true, $d['totalLuasSpk'], $d['totalLuasRealisasi'], $d['totalNilai'], $d['adm5Persen'], $d['investor15Persen'], $d['hasilBersih80Persen'], $d['tim'], $d['persenInvestor'], $d['persenBersihUnit'], $d['persenAdm'], $d['totalNilaiMapping']);
-            $coordsOps = $this->susunSheetRincianOperasional($sheetOperasional, $d['tim'], $d['labelPeriode'], $d['daftarPengeluaran'], $d['daftarKasbon'], $d['daftarBbm'], $d['kasbonResolvedOwners'] ?? []);
-            $coordsRansum = $this->susunSheetRansumKantin($sheetRansum, $d['tim'], $d['labelPeriode'], $d['daftarPengeluaran'], $d['daftarKruRansum'], $d['jumlahKruRansum'], $d['rekapVendorKantin'] ?? [], $d['ransumResolvedTargets'] ?? []);
-            $coordsGaji = $this->susunSheetSlipGaji($sheetGaji, $d['tim'], $d['labelPeriode'], $d['daftarSlipKru'], $d['jumlahKruRansum'], $d['totalGajiTim'], $d['totalDefisitGajiKru'], (bool) ($d['adaKantinKhusus'] ?? false), $coordsRealisasi, $coordsOps, $coordsRansum, (string) ($d['basisPremiKru'] ?? Tim::BASIS_PREMI_REALISASI), max(1, count($d['daftarHelperAktif'] ?? [])));
+            // Susun sheet detail lebih dulu agar seluruh koordinat formula antar-sheet terhubung eksak tanpa circular reference
+            $coordsLampiran = $this->susunSheetLampiran($sheetLampiran, $d['daftarBarisRealisasi'], $d['labelPeriode'], true, $d['totalLuasSpk'], $d['totalLuasRealisasi'], $d['totalNilai'], $d['tim'], $d['persenInvestor'], $d['persenBersihUnit'], $d['persenAdm'], $d['totalNilaiMapping']);
+            $coordsOps = $this->susunSheetOps($sheetOps, $d['tim'], $d['labelPeriode'], $d['daftarPengeluaran'], $d['daftarKasbon'], $d['daftarBbm'], $d['kasbonResolvedOwners'] ?? []);
+            $coordsKasbon = $this->susunSheetKasbon($sheetKasbon, $d['tim'], $d['labelPeriode'], $d['daftarPengeluaran'], $d['daftarSlipKru'], $d['daftarKruRansum'], $d['jumlahKruRansum'], $d['rekapVendorKantin'] ?? [], $d['ransumResolvedTargets'] ?? [], $coordsOps, max(1, count($d['daftarHelperAktif'] ?? [])), (float) ($d['totalMinHasilLalu'] ?? 0));
+            $coordsGaji = $this->susunSheetGaji($sheetGaji, $d['tim'], $d['labelPeriode'], $d['daftarSlipKru'], $d['jumlahKruRansum'], $d['totalGajiTim'], $d['totalDefisitGajiKru'], (bool) ($d['adaKantinKhusus'] ?? false), $coordsLampiran, $coordsKasbon);
+            $coordsAllRincian = $this->susunSheetAllRincian($sheetAllRincian, $d, $coordsOps, $coordsKasbon, $coordsGaji, $coordsLampiran);
+            $coordsAll = $this->susunSheetAll($sheetAll, $d, $coordsLampiran, $coordsAllRincian, $coordsGaji);
 
-            $coordsProfit = $this->susunSheetRekapProfit($sheetProfit, $d['tim'], $d['labelPeriode'], $d['totalLuasRealisasi'], $d['totalNilai'], $d['adm5Persen'], $d['investor15Persen'], $d['hasilBersih80Persen'], $d['totalOperasional'], $d['totalSparepart'], $d['totalGajiTim'], $d['totalKasbonKru'], $d['totalRansumKantin'], $d['totalRentalMobil'], $d['totalRentalKetek'], $d['totalUpahLangsir'], $d['totalEnterteint'], $d['totalBonPribadi'], $d['totalPengeluaranBon'], $d['profitBersihDrone'], $d['sisaPiutangBulanLalu'], $d['persenInvestor'], $d['persenBersihUnit'], $d['totalLainLain'], $d['persenAdm'], $d['totalNilaiPokok'], $d['totalNilaiMapping'], $d['totalKlaimMapping'], $d['totalLuasSpk'], $d, $coordsRealisasi, $coordsGaji, $coordsOps, $coordsRansum);
             if ($sheetHutangModal !== null) {
-                $this->susunSheetHutangModal($sheetHutangModal, $d, $coordsProfit);
+                $this->susunSheetHutangModal($sheetHutangModal, $d, $coordsAll);
             }
-            $this->susunSheetCover($sheetCover, $d['tim'], $d['labelPeriode'], $d['totalLuasSpk'], $d['totalLuasRealisasi'], $d['totalNilai'], $d['hasilBersih80Persen'], $d['namaPilot'], $d['namaHelper1'], $d['namaHelper2'], $d['namaCopilot'], $d['persenBersihUnit'], $coordsRealisasi, $coordsProfit);
-            $this->susunSheetBapPembayaran($sheetBap, $d['tim'], $d['labelPeriode'], $d['hasilBersih80Persen'], $d['totalOperasional'], $d['totalSparepart'], $d['totalKasbonKru'], $d['totalLainLain'], $d['daftarSlipKru'], $d['totalGajiTim'], $d['totalEnterteint'], $d['totalRansumKantin'], $d['totalRentalMobil'], $d['totalRentalKetek'], $d['totalUpahLangsir'], $d['totalBonPribadi'], $d['profitBersihDrone'], $d['persenBersihUnit'], $d['totalKlaimMapping'], $d, $coordsProfit, $coordsGaji);
-            $this->susunSheetPengajuanTransfer($sheetPengajuan, $d, $coordsGaji, $coordsRansum, $coordsProfit);
+            $this->susunSheetCover($sheetCover, $d['tim'], $d['labelPeriode'], $d['totalLuasSpk'], $d['totalLuasRealisasi'], $d['totalNilai'], $d['hasilBersih80Persen'], $d['namaPilot'], $d['namaHelper1'], $d['namaHelper2'], $d['namaCopilot'], $d['persenBersihUnit'], $coordsLampiran, $coordsAll);
+            $this->susunSheetPengajuan($sheetPengajuan, $d, $coordsAllRincian, $coordsAll);
 
             $spreadsheet->setActiveSheetIndex(0);
         } else {
             // Mode Tanpa Harga: Sheet Ringkas Rekap Realisasi Non-Harga
-            $sheetRealisasi = $spreadsheet->getActiveSheet();
-            $sheetRealisasi->setTitle('Rekap ' . ($tanggalMulai ? 'Kustom' : $bulan . '-' . $tahun));
-            $this->susunSheetRealisasi($sheetRealisasi, $d['daftarBarisRealisasi'], $d['labelPeriode'], false, $d['totalLuasSpk'], $d['totalLuasRealisasi'], 0, 0, 0, 0, $d['tim'], $d['persenInvestor'], $d['persenBersihUnit'], $d['persenAdm'], 0.0);
+            $sheetLampiran = $spreadsheet->getActiveSheet();
+            $sheetLampiran->setTitle('Rekap ' . ($tanggalMulai ? 'Kustom' : $bulan . '-' . $tahun));
+            $this->susunSheetLampiran($sheetLampiran, $d['daftarBarisRealisasi'], $d['labelPeriode'], false, $d['totalLuasSpk'], $d['totalLuasRealisasi'], 0, $d['tim'], $d['persenInvestor'], $d['persenBersihUnit'], $d['persenAdm'], 0.0);
         }
 
         // Simpan File Excel ke Storage
         $unitDroneSlug = $d['tim']?->drone?->nomor_drone ? preg_replace('/[^A-Za-z0-9_-]/', '_', $d['tim']->drone->nomor_drone) : 'SEMUA_UNIT';
         $namaBulanTeks = Carbon::create(2026, $bulan, 1)->translatedFormat('F');
         $folderPath = 'ekspor/' . $tahun;
-        $baseNama = sprintf('Laporan_Operasional_Drone_%s_%s_%04d', $unitDroneSlug, $namaBulanTeks, $tahun);
+        $baseNama = sprintf('%s_%s_%s_%04d', $tampilkanHarga ? 'Laporan_Operasional_Drone' : 'Cek_Lampiran_Drone', $unitDroneSlug, $namaBulanTeks, $tahun);
         $namaBerkas = $baseNama . '.xlsx';
         $simpanRelatif = $folderPath . '/' . $namaBerkas;
         $simpanAbsolut = storage_path('app/public/' . $simpanRelatif);
@@ -1211,28 +1332,31 @@ class EksporExcelService
         $writer = new Xlsx($spreadsheet);
         $writer->save($simpanAbsolut);
 
-        // Catat ke tabel `ekspor_laporan`
-        $ekspor = EksporLaporan::create([
-            'nama_berkas' => $namaBerkas,
-            'periode_bulan' => $bulan,
-            'periode_tahun' => $tahun,
-            'tanggal_mulai' => $tanggalMulai,
-            'tanggal_selesai' => $tanggalSelesai,
-            'diekspor_oleh' => Auth::id() ?? 1,
-            'waktu_ekspor' => now(),
-            'jumlah_baris' => $d['daftarDetail']->count(),
-            'lokasi_berkas' => $simpanRelatif,
-            'opsi_harga' => $tampilkanHarga,
-            'tim_id' => $d['timId'] ?? $d['tim']?->id,
-            'drone_id' => $d['droneId'] ?? $d['tim']?->drone_id,
-            'distrik_id' => $d['distrikId'] ?? $d['tim']?->distrik_id,
-        ]);
+        $ekspor = null;
+        if ($catatRiwayat) {
+            // Catat ke tabel `ekspor_laporan`
+            $ekspor = EksporLaporan::create([
+                'nama_berkas' => $namaBerkas,
+                'periode_bulan' => $bulan,
+                'periode_tahun' => $tahun,
+                'tanggal_mulai' => $tanggalMulai,
+                'tanggal_selesai' => $tanggalSelesai,
+                'diekspor_oleh' => Auth::id() ?? 1,
+                'waktu_ekspor' => now(),
+                'jumlah_baris' => $d['daftarDetail']->count(),
+                'lokasi_berkas' => $simpanRelatif,
+                'opsi_harga' => $tampilkanHarga,
+                'tim_id' => $d['timId'] ?? $d['tim']?->id,
+                'drone_id' => $d['droneId'] ?? $d['tim']?->drone_id,
+                'distrik_id' => $d['distrikId'] ?? $d['tim']?->distrik_id,
+            ]);
 
-        $this->aktivitas->catat(
-            'Ekspor Laporan Excel 7-Sheet',
-            $ekspor,
-            "Berkas: {$namaBerkas}, Baris Realisasi: {$d['daftarDetail']->count()}, Periode: {$d['labelPeriode']}"
-        );
+            $this->aktivitas->catat(
+                'Ekspor Laporan Excel 7-Sheet',
+                $ekspor,
+                "Berkas: {$namaBerkas}, Baris Realisasi: {$d['daftarDetail']->count()}, Periode: {$d['labelPeriode']}"
+            );
+        }
 
         return [
             'ekspor' => $ekspor,
@@ -1272,7 +1396,7 @@ class EksporExcelService
         $unitDroneSlug = $d['tim']?->drone?->nomor_drone ? preg_replace('/[^A-Za-z0-9_-]/', '_', $d['tim']->drone->nomor_drone) : 'SEMUA_UNIT';
         $namaBulanTeks = Carbon::create(2026, $bulan, 1)->translatedFormat('F');
         $folderPath = 'ekspor/' . $tahun;
-        $baseNama = sprintf('Laporan_Operasional_Drone_%s_%s_%04d', $unitDroneSlug, $namaBulanTeks, $tahun);
+        $baseNama = sprintf('%s_%s_%s_%04d', $tampilkanHarga ? 'Laporan_Operasional_Drone' : 'Cek_Lampiran_Drone', $unitDroneSlug, $namaBulanTeks, $tahun);
         $namaBerkas = $baseNama . '.pdf';
         $simpanRelatif = $folderPath . '/' . $namaBerkas;
         $simpanAbsolut = storage_path('app/public/' . $simpanRelatif);
@@ -1334,6 +1458,60 @@ class EksporExcelService
     /**
      * SHEET 1: Cover Laporan Resmi & Lembar Pengesahan.
      */
+    /** Helper styling ringan bersama untuk seluruh sheet Excel agar rapi dan seragam. */
+    private function isiInfoHeaderKlasik(Worksheet $sheet, string $kolomLabel, string $kolomTitik, string $kolomNilai, array $barisInfo, int $mulaiBaris = 4): void
+    {
+        $r = $mulaiBaris;
+        foreach ($barisInfo as [$label, $nilai, $tebal]) {
+            $sheet->setCellValue("{$kolomLabel}{$r}", $label);
+            $sheet->setCellValue("{$kolomTitik}{$r}", ':');
+            $sheet->setCellValue("{$kolomNilai}{$r}", $nilai);
+            if ($tebal) {
+                $sheet->getStyle("{$kolomLabel}{$r}")->getFont()->setBold(true);
+                $sheet->getStyle("{$kolomNilai}{$r}")->getFont()->setBold(true);
+            }
+            $sheet->getRowDimension($r)->setRowHeight(19);
+            $r++;
+        }
+    }
+
+    private function gayaTabel(Worksheet $sheet, string $range, ?string $bgHex = null, bool $bold = false, string $borderHex = 'CBD5E1'): void
+    {
+        if ($bold) {
+            $sheet->getStyle($range)->getFont()->setBold(true);
+        }
+        if ($bgHex !== null) {
+            $sheet->getStyle($range)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF' . ltrim($bgHex, '#'));
+        }
+        $sheet->getStyle($range)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color($borderHex));
+    }
+
+    private function gayaBlokTtd(Worksheet $sheet, int $barisJudul, string $kolKiri, string $kolKanan, string $namaKiri, string $jabatanKiri, string $namaKanan, string $jabatanKanan, string $labelKiri = 'Approve by,', string $labelKanan = 'Made By,'): void
+    {
+        $sheet->setCellValue("{$kolKiri}{$barisJudul}", $labelKiri);
+        $sheet->setCellValue("{$kolKanan}{$barisJudul}", $labelKanan);
+        $sheet->getStyle("{$kolKiri}{$barisJudul}:{$kolKanan}{$barisJudul}")->getFont()->setBold(true)->setColor(new Color('475569'));
+        $sheet->getStyle("{$kolKiri}{$barisJudul}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle("{$kolKanan}{$barisJudul}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+        $rNama = $barisJudul + 5;
+        $sheet->setCellValue("{$kolKiri}{$rNama}", $namaKiri);
+        $sheet->setCellValue("{$kolKanan}{$rNama}", $namaKanan);
+        $sheet->getStyle("{$kolKiri}{$rNama}:{$kolKanan}{$rNama}")->getFont()->setBold(true);
+        $sheet->getStyle("{$kolKiri}{$rNama}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle("{$kolKanan}{$rNama}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+        $rJab = $rNama + 1;
+        $sheet->setCellValue("{$kolKiri}{$rJab}", $jabatanKiri);
+        $sheet->setCellValue("{$kolKanan}{$rJab}", $jabatanKanan);
+        $sheet->getStyle("{$kolKiri}{$rJab}:{$kolKanan}{$rJab}")->getFont()->setSize(9)->setColor(new Color('64748B'));
+        $sheet->getStyle("{$kolKiri}{$rJab}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle("{$kolKanan}{$rJab}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+    }
+
+    /**
+     * SHEET 1: COVER (Format Sampul & Lembar Pengesahan Drone Bertuah).
+     */
     private function susunSheetCover(
         Worksheet $sheet,
         ?Tim $tim,
@@ -1347,17 +1525,28 @@ class EksporExcelService
         string $helper2,
         ?string $copilot = null,
         float $persenBersihUnit = 80.0,
-        array $coordsRealisasi = [],
-        array $coordsProfit = []
+        array $coordsLampiran = [],
+        array $coordsAll = []
     ): void {
         $sheet->setShowGridLines(true);
         $sheet->getPageSetup()->setOrientation(PageSetup::ORIENTATION_PORTRAIT);
         $sheet->getPageSetup()->setFitToWidth(1)->setFitToHeight(0);
 
+        $logoPath = public_path('storage/images/logo.png');
+        if (extension_loaded('gd') && is_file($logoPath)) {
+            $drawing = new Drawing();
+            $drawing->setName('Logo Drone Bertuah');
+            $drawing->setPath($logoPath);
+            $drawing->setCoordinates('B2');
+            $drawing->setHeight(48);
+            $drawing->setWorksheet($sheet);
+        }
+
         $sheet->mergeCells('B2:F2');
         $sheet->setCellValue('B2', 'PT. PANLIBATA ANDALAS BERTUAH / DRONE BERTUAH');
-        $sheet->getStyle('B2')->getFont()->setBold(true)->setSize(15)->setColor(new Color('0F3D2F'));
+        $sheet->getStyle('B2')->getFont()->setBold(true)->setSize(14)->setColor(new Color('0F3D2F'));
         $sheet->getStyle('B2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getRowDimension(2)->setRowHeight(26);
 
         $sheet->mergeCells('B3:F3');
         $sheet->setCellValue('B3', 'LAPORAN PENGERJAAN & KEUANGAN UNIT DRONE');
@@ -1365,58 +1554,40 @@ class EksporExcelService
         $sheet->getStyle('B3')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
         $sheet->mergeCells('B4:F4');
-        $sheet->setCellValue('B4', 'PERIODE: ' . $periode . ' — DOKUMEN CLOSING RESMI');
+        $sheet->setCellValue('B4', 'PERIODE: ' . strtoupper($periode));
         $sheet->getStyle('B4')->getFont()->setSize(10)->setColor(new Color('4B5563'))->setBold(true);
         $sheet->getStyle('B4')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
-        // Box Informasi Unit Drone
-        $unitLabel = ($tim?->drone?->nomor_drone ?? 'DRONE OPERASIONAL') . (!empty($tim?->drone?->nama_drone) ? ' · ' . $tim->drone->nama_drone : '') . ' (' . ($tim?->drone?->tipe_drone ?? 'DJI Agras T50') . ')';
+        $unitLabel = ($tim?->drone?->nomor_drone ?? 'DRONE OPERASIONAL')
+            . (! empty($tim?->drone?->nama_drone) ? ' · ' . $tim->drone->nama_drone : '')
+            . ' (' . ($tim?->drone?->tipe_drone ?? 'DJI Agras T50') . ')';
         $sheet->mergeCells('B6:F6');
-        $sheet->setCellValue('B6', 'INFORMASI UNIT & TIM OPERASIONAL LAPANGAN');
-        $sheet->getStyle('B6')->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle('B6')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF0F3D2F');
+        $sheet->setCellValue('B6', 'INFORMASI UNIT & TIM OPERASIONAL');
+        $sheet->getStyle('B6')->getFont()->setBold(true)->setSize(11)->setColor(new Color('0F3D2F'));
+        $this->gayaTabel($sheet, 'B6:F6', 'A9D18E', true, '94A3B8');
         $sheet->getStyle('B6')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getRowDimension(6)->setRowHeight(26);
+        $sheet->getRowDimension(6)->setRowHeight(25);
 
         $infoRows = [
-            ['Unit Drone & Tipe', $unitLabel, 'FF0F3D2F'],
-            ['Nama Tim Lapangan', $tim?->nama_tim ?? 'Tim Lapangan', null],
-            ['Pilot Utama', $pilot, null],
+            ['Unit Drone & Tipe', $unitLabel, '0F3D2F', null],
+            ['Nama Tim Lapangan', $tim?->nama_tim ?? 'Tim Lapangan', null, null],
+            ['Distrik / Rute', $tim?->distrik?->nama_distrik ?? '-', null, null],
+            ['Pilot Utama', $pilot, null, null],
         ];
-
         if ($copilot) {
-            $infoRows[] = ['Co-Pilot / Kru Drone', $copilot, null];
-            $infoRows[] = ['Helper Lapangan', $helper1, null];
+            $infoRows[] = ['Co-Pilot / Kru Drone', $copilot, null, null];
+            $infoRows[] = ['Helper Lapangan', $helper1, null, null];
         } else {
-            $infoRows[] = ['Helper Lapangan', $helper1 . ($helper2 && $helper2 !== 'Helper 2' ? ' & ' . $helper2 : ''), null];
+            $infoRows[] = ['Helper Lapangan', $helper1 . ($helper2 && $helper2 !== 'Helper 2' ? ' & ' . $helper2 : ''), null, null];
         }
 
-        $infoRows[] = [
-            'Total Target Luasan SPK',
-            ! empty($coordsRealisasi['cellLuasSpk']) ? "='Lampiran Realisasi'!{$coordsRealisasi['cellLuasSpk']}" : $luasSpk,
-            null,
-            '#,##0.00" Ha"',
-        ];
-        $infoRows[] = [
-            'Total Realisasi Aktual Selesai',
-            ! empty($coordsRealisasi['cellLuasRealisasi']) ? "='Lampiran Realisasi'!{$coordsRealisasi['cellLuasRealisasi']}" : $luasRealisasi,
-            'FF059669',
-            '#,##0.00" Ha"',
-        ];
-        $infoRows[] = [
-            'Nilai Hasil Kotor (Gross Revenue)',
-            ! empty($coordsRealisasi['cellTotalNilai']) ? "='Lampiran Realisasi'!{$coordsRealisasi['cellTotalNilai']}" : $nilaiKotor,
-            null,
-            '"Rp "#,##0',
-        ];
-        $infoRows[] = [
-            'Hasil Bersih Unit Operasional (' . round($persenBersihUnit) . '%)',
-            ! empty($coordsProfit['cellHasilBersih']) ? "='Rekap Profit & Bon'!{$coordsProfit['cellHasilBersih']}" : $nilaiBersih,
-            'FF065F46',
-            '"Rp "#,##0',
-        ];
+        $infoRows[] = ['Total Target Luasan SPK', ! empty($coordsLampiran['cellLuasSpk']) ? "='LAMPIRAN'!{$coordsLampiran['cellLuasSpk']}" : $luasSpk, null, '#,##0.00" Ha"'];
+        $infoRows[] = ['Total Realisasi Aktual Selesai', ! empty($coordsLampiran['cellLuasRealisasi']) ? "='LAMPIRAN'!{$coordsLampiran['cellLuasRealisasi']}" : $luasRealisasi, '059669', '#,##0.00" Ha"'];
+        $infoRows[] = ['Nilai Hasil Kotor (Gross)', ! empty($coordsLampiran['cellTotalNilai']) ? "='LAMPIRAN'!{$coordsLampiran['cellTotalNilai']}" : $nilaiKotor, null, '"Rp "#,##0'];
+        $infoRows[] = ['Total Hasil Bersih (' . round($persenBersihUnit) . '%)', ! empty($coordsAll['cellHasilBersih']) ? "='ALL'!{$coordsAll['cellHasilBersih']}" : $nilaiBersih, '065F46', '"Rp "#,##0'];
 
         $r = 7;
+        $lastIdx = count($infoRows) - 1;
         foreach ($infoRows as $idx => $row) {
             $sheet->mergeCells("B{$r}:C{$r}");
             $sheet->setCellValue("B{$r}", $row[0]);
@@ -1424,428 +1595,360 @@ class EksporExcelService
 
             $sheet->mergeCells("D{$r}:F{$r}");
             $sheet->setCellValue("D{$r}", $row[1]);
-            if (isset($row[3])) {
+            if ($row[3] !== null) {
                 $sheet->getStyle("D{$r}")->getNumberFormat()->setFormatCode($row[3]);
                 $sheet->getStyle("D{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
             }
-
             if ($row[2] !== null) {
                 $sheet->getStyle("D{$r}")->getFont()->setBold(true)->setColor(new Color($row[2]));
             }
 
-            $bg = $idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
-            if ($idx === 7) {
-                $bg = 'FFD1FAE5'; // Highlight 80% bersih
-            }
-            $sheet->getStyle("B{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($bg);
-            $sheet->getStyle("B{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
+            $bg = $idx === $lastIdx ? 'E2F0D9' : ($idx % 2 === 1 ? 'F8FAFC' : 'FFFFFF');
+            $this->gayaTabel($sheet, "B{$r}:F{$r}", $bg, $idx === $lastIdx, 'CBD5E1');
             $sheet->getRowDimension($r)->setRowHeight(22);
             $r++;
         }
 
-        // Box Lembar Pengesahan
         $barisTtd = $r + 2;
         $sheet->mergeCells("B{$barisTtd}:F{$barisTtd}");
         $sheet->setCellValue("B{$barisTtd}", 'LEMBAR PENGESAHAN LAPORAN CLOSING BULANAN');
-        $sheet->getStyle("B{$barisTtd}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('0F3D2F'));
-        $sheet->getStyle("B{$barisTtd}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFF1F5F9');
+        $this->gayaTabel($sheet, "B{$barisTtd}:F{$barisTtd}", 'E2F0D9', true, '94A3B8');
         $sheet->getStyle("B{$barisTtd}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("B{$barisTtd}:F{$barisTtd}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
         $sheet->getRowDimension($barisTtd)->setRowHeight(24);
 
         $barisLabel = $barisTtd + 2;
         $sheet->mergeCells("B{$barisLabel}:C{$barisLabel}");
-        $sheet->setCellValue("B{$barisLabel}", 'Dibuat Oleh:');
-        $sheet->setCellValue("D{$barisLabel}", 'Diperiksa Oleh:');
         $sheet->mergeCells("E{$barisLabel}:F{$barisLabel}");
-        $sheet->setCellValue("E{$barisLabel}", 'Disetujui Oleh:');
-        $sheet->getStyle("B{$barisLabel}:F{$barisLabel}")->getFont()->setBold(true)->setColor(new Color('64748B'));
-        $sheet->getStyle("B{$barisLabel}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("D{$barisLabel}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("E{$barisLabel}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-
-        $namaOwner = trim((string) ($tim?->drone?->nama_pemilik ?? '')) ?: 'Pemilik Unit';
         $barisNama = $barisLabel + 5;
         $sheet->mergeCells("B{$barisNama}:C{$barisNama}");
-        $sheet->setCellValue("B{$barisNama}", '( Admin Finance / Tiara )');
-        $sheet->setCellValue("D{$barisNama}", 'Icuk Harma');
         $sheet->mergeCells("E{$barisNama}:F{$barisNama}");
-        $sheet->setCellValue("E{$barisNama}", $namaOwner);
-        $sheet->getStyle("B{$barisNama}:F{$barisNama}")->getFont()->setBold(true);
-        $sheet->getStyle("B{$barisNama}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("D{$barisNama}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("E{$barisNama}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-
         $barisJab = $barisNama + 1;
         $sheet->mergeCells("B{$barisJab}:C{$barisJab}");
-        $sheet->setCellValue("B{$barisJab}", 'Admin & Keuangan');
-        $sheet->setCellValue("D{$barisJab}", 'Head of Operations');
         $sheet->mergeCells("E{$barisJab}:F{$barisJab}");
-        $sheet->setCellValue("E{$barisJab}", 'Owner / Direktur Utama');
-        $sheet->getStyle("B{$barisJab}:F{$barisJab}")->getFont()->setSize(9)->setColor(new Color('64748B'));
-        $sheet->getStyle("B{$barisJab}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("D{$barisJab}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("E{$barisJab}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
-        // Lebar kolom terukur rapi
+        $namaOwner = trim((string) ($tim?->drone?->nama_pemilik ?? '')) ?: 'Pemilik Unit';
+        $this->gayaBlokTtd($sheet, $barisLabel, 'B', 'E', $namaOwner, 'Owner / Approve by', 'Tiara', 'Drone Bertuah / Admin', 'Approve by,', 'Made By,');
+        $sheet->setCellValue("D{$barisLabel}", 'Diperiksa Oleh:');
+        $sheet->setCellValue("D{$barisNama}", 'Icuk Harma');
+        $sheet->setCellValue("D{$barisJab}", 'Head of Operations');
+        $sheet->getStyle("D{$barisLabel}")->getFont()->setBold(true)->setColor(new Color('475569'));
+        $sheet->getStyle("D{$barisNama}")->getFont()->setBold(true);
+        $sheet->getStyle("D{$barisJab}")->getFont()->setSize(9)->setColor(new Color('64748B'));
+        $sheet->getStyle("D{$barisLabel}:D{$barisJab}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
         $sheet->getColumnDimension('A')->setWidth(5);
         $sheet->getColumnDimension('B')->setWidth(26);
         $sheet->getColumnDimension('C')->setWidth(8);
         $sheet->getColumnDimension('D')->setWidth(24);
         $sheet->getColumnDimension('E')->setWidth(14);
-        $sheet->getColumnDimension('F')->setWidth(22);
+        $sheet->getColumnDimension('F')->setWidth(24);
     }
 
     /**
-     * SHEET 2: Rekap Profit & Bon.
-     * Menggunakan 4 kolom murni (tanpa merge data) agar tabel sejajar rapi, mudah dihitung, dan jelas terbaca.
+     * SHEET 2: ALL (Format Rekap Hasil Pekerjaan, ADM/Investor, Bon Operasional, Profit & Pembayaran).
+     * Mengunci posisi F24 (TOTAL HASIL) dan D34 (ENTERTEINT) agar sheet ALL RINCIAN dapat merujuk langsung.
      */
-    private function susunSheetRekapProfit(
+    private function susunSheetAll(
         Worksheet $sheet,
-        ?Tim $tim,
-        string $periode,
-        float $luasRealisasi,
-        float $nilaiKotor,
-        float $adm5Persen,
-        float $investor15Persen,
-        float $hasilBersih80Persen,
-        float $operasional,
-        float $sparepart,
-        float $gajiTim,
-        float $kasbonKru,
-        float $ransumKantin,
-        float $rentalMobil,
-        float $rentalKetek,
-        float $upahLangsir,
-        float $enterteint,
-        float $bonPribadi,
-        float $totalPengeluaranBon,
-        float $profitBersih,
-        float $sisaPiutangBulanLalu = 0.0,
-        float $persenInvestor = 15.0,
-        float $persenBersihUnit = 80.0,
-        float $lainLain = 0.0,
-        float $persenAdm = 5.0,
-        float $nilaiPokok = 0.0,
-        float $nilaiMapping = 0.0,
-        float $klaimMapping = 0.0,
-        float $luasSpk = 0.0,
-        array $ekstra = [],
-        array $coordsRealisasi = [],
-        array $coordsGaji = [],
-        array $coordsOps = [],
-        array $coordsRansum = []
+        array $d,
+        array $coordsLampiran,
+        array $coordsAllRincian,
+        array $coordsGaji
     ): array {
         $sheet->setShowGridLines(true);
         $sheet->getPageSetup()->setFitToWidth(1)->setFitToHeight(0);
 
-        $unitLabel = ($tim?->drone?->nomor_drone ?? 'DRONE OPERASIONAL') . (!empty($tim?->drone?->nama_drone) ? ' · ' . $tim->drone->nama_drone : '') . ' - ' . ($tim?->drone?->tipe_drone ?? 'T50');
+        $tim = $d['tim'] ?? null;
+        $periode = (string) ($d['labelPeriode'] ?? '');
+        $nomorDrone = $tim?->drone?->nomor_drone ?? 'UNIT';
+        $luasSpk = (float) ($d['totalLuasSpk'] ?? 0);
+        $luasRealisasi = (float) ($d['totalLuasRealisasi'] ?? 0);
+        $persenAdm = (float) ($d['persenAdm'] ?? 5.0);
+        $persenInvestor = (float) ($d['persenInvestor'] ?? 15.0);
+        $nilaiMapping = (float) ($d['totalNilaiMapping'] ?? 0);
+        $tarifEnterteint = (float) ($d['biayaEnterteintPerHa'] ?? 10000);
+        $tarifBonusBos = (float) ($d['tarifBonusBosPerHa'] ?? 0);
 
-        $sheet->mergeCells('A1:D1');
-        $sheet->setCellValue('A1', 'REKAPITULASI HASIL, OPERASIONAL & PROFIT UNIT DRONE');
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14)->setColor(new Color('0B2E24'));
+        $sheet->setCellValue('D2', strtoupper($periode));
+        $sheet->getStyle('D2')->getFont()->setBold(true)->setSize(12)->setColor(new Color('0B2E24'));
 
-        $sheet->mergeCells('A2:D2');
-        $sheet->setCellValue('A2', 'UNIT: ' . $unitLabel . ' | PERIODE: ' . $periode);
-        $sheet->getStyle('A2')->getFont()->setSize(10)->setColor(new Color('5B6C64'))->setBold(true);
+        $this->isiInfoHeaderKlasik($sheet, 'B', 'C', 'D', [
+            ['Jenis Pekerjaan', 'HAMA PENYAKIT VIA DRONE', true],
+            ['SPK No', 'PAB', false],
+            ['Sub', 'DRONE ' . $nomorDrone, false],
+            ['Periode', strtoupper($periode), false],
+            ['Rute', $tim?->distrik?->nama_distrik ?? '-', false],
+        ], 4);
 
-        // Bagian A: HASIL PEKERJAAN (Baris A5:A9 tetap presisi untuk integritas rekap)
-        $sheet->mergeCells('A4:D4');
-        $sheet->setCellValue('A4', 'A. PENDAPATAN & BAGI HASIL PEKERJAAN');
-        $sheet->getStyle('A4')->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle('A4')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF0F3D2F');
-        $sheet->getRowDimension(4)->setRowHeight(25);
+        // Blok HASIL PEKERJAAN (Baris 11-16)
+        $sheet->setCellValue('B11', 'HASIL PEKERJAAN');
+        $sheet->getStyle('B11')->getFont()->setBold(true);
 
-        $pendapatanDasar = $nilaiPokok > 0 || $nilaiMapping > 0 ? $nilaiPokok : $nilaiKotor;
-        $ketPendapatan = $nilaiMapping > 0
-            ? 'Gross Tagih: Rp ' . number_format($nilaiKotor, 0, ',', '.') . ' (Mapping +Rp ' . number_format($nilaiMapping, 0, ',', '.') . ')'
-            : '100% Kontrak Tagih SPK';
-        $ketBersih = $nilaiMapping > 0
-            ? 'Termasuk Jasa Mapping +Rp ' . number_format($nilaiMapping, 0, ',', '.') . ' (Di Luar Potongan)'
-            : 'Hak Bersih Unit Drone';
+        $luasTagihRef = ! empty($coordsLampiran['cellLuasSpk']) && $luasSpk > 0
+            ? "='LAMPIRAN'!{$coordsLampiran['cellLuasSpk']}"
+            : (! empty($coordsLampiran['cellLuasRealisasi']) ? "='LAMPIRAN'!{$coordsLampiran['cellLuasRealisasi']}" : $luasRealisasi);
 
-        $valLuasA = ! empty($coordsRealisasi)
-            ? ($luasSpk > 0 ? "='Lampiran Realisasi'!{$coordsRealisasi['cellLuasSpk']}" : "='Lampiran Realisasi'!{$coordsRealisasi['cellLuasRealisasi']}")
-            : ($luasSpk > 0 ? $luasSpk : $luasRealisasi);
-        $hasCellMapping = ! empty($coordsRealisasi['cellTotalMapping']);
-        $valPokokA = ! empty($coordsRealisasi['cellTotalNilai'])
-            ? ($nilaiMapping > 0 && $hasCellMapping
-                ? "='Lampiran Realisasi'!{$coordsRealisasi['cellTotalNilai']}-'Lampiran Realisasi'!{$coordsRealisasi['cellTotalMapping']}"
-                : "='Lampiran Realisasi'!{$coordsRealisasi['cellTotalNilai']}")
-            : $pendapatanDasar;
-        $valAdmA = "=-B6*({$persenAdm}/100)";
-        $valInvA = "=-B6*({$persenInvestor}/100)";
-        $valBersihA = $nilaiMapping > 0
-            ? ($hasCellMapping ? "=SUM(B6:B8)+'Lampiran Realisasi'!{$coordsRealisasi['cellTotalMapping']}" : "=B6+B7+B8+{$nilaiMapping}")
-            : '=SUM(B6:B8)';
+        $hasMappingCell = ! empty($coordsLampiran['cellTotalMapping']);
+        $pokokFormula = ! empty($coordsLampiran['cellTotalNilai'])
+            ? ($nilaiMapping > 0 && $hasMappingCell
+                ? "='LAMPIRAN'!{$coordsLampiran['cellTotalNilai']}-'LAMPIRAN'!{$coordsLampiran['cellTotalMapping']}"
+                : "='LAMPIRAN'!{$coordsLampiran['cellTotalNilai']}")
+            : (float) ($d['totalNilaiPokok'] ?? 0);
 
-        $rowsPendapatan = [
-            ['Total Luasan Realisasi (' . number_format($luasRealisasi, 2) . ' Ha) | Tagih SPK', $valLuasA, 'Ha', 'Disetujui Pemeriksa'],
-            ['Pendapatan Pokok Pekerjaan (Tagih SPK)', $valPokokA, 'Rp', $ketPendapatan],
-            ['Potongan Administrasi & Pajak (ADM ' . round($persenAdm) . '%)', $valAdmA, 'Rp', 'Biaya Kantor Panlibata'],
-            ['Bagi Hasil Pemilik Modal / Investor (' . round($persenInvestor) . '%)', $valInvA, 'Rp', 'Bagi Hasil Investor Unit'],
-            ['HASIL BERSIH UNIT OPERASIONAL (' . round($persenBersihUnit) . '%)', $valBersihA, 'Rp', $ketBersih],
+        $sheet->setCellValue('B13', 'UNIT PEKERJAAN TIM DRONE ' . $nomorDrone);
+        $sheet->setCellValue('D13', $luasTagihRef);
+        $sheet->setCellValue('E13', 'Ha');
+        $sheet->setCellValue('G13', $pokokFormula);
+        $sheet->getStyle('D13')->getNumberFormat()->setFormatCode('0.00');
+        $sheet->getStyle('G13')->getNumberFormat()->setFormatCode('#,##0');
+
+        $sheet->setCellValue('B16', 'TOTAL');
+        $sheet->setCellValue('D16', '=D13');
+        $sheet->setCellValue('E16', 'Ha');
+        $sheet->setCellValue('G16', '=G13');
+        $sheet->getStyle('B16:G16')->getFont()->setBold(true);
+        $sheet->getStyle('D16')->getNumberFormat()->setFormatCode('0.00');
+        $sheet->getStyle('G16')->getNumberFormat()->setFormatCode('#,##0');
+        $this->gayaTabel($sheet, 'G16', 'C5E0B4', true, '94A3B8');
+
+        // Blok HASIL / PPH & ADM / INVESTOR / TOTAL HASIL (Baris 20-24, warna #E2F0D9; khusus hasil bersih pokok)
+        $sheet->mergeCells('F20:G20');
+        $sheet->mergeCells('F21:G21');
+        $sheet->mergeCells('F22:G22');
+        $sheet->mergeCells('F23:G23');
+        $sheet->mergeCells('B24:E24');
+        $sheet->mergeCells('F24:G24');
+
+        $sheet->setCellValue('B20', 'HASIL');
+        $sheet->setCellValue('F20', '=G13');
+        $sheet->setCellValue('B21', 'PPH & ADM');
+        $sheet->setCellValue('E21', $persenAdm / 100.0);
+        $sheet->setCellValue('F21', '=F20*E21');
+        $sheet->setCellValue('B22', 'INVESTOR');
+        $sheet->setCellValue('E22', $persenInvestor / 100.0);
+        $sheet->setCellValue('F22', '=F20*E22');
+
+        $sheet->setCellValue('B24', 'TOTAL HASIL');
+        $sheet->setCellValue('F24', '=F20-F21-F22');
+
+        $this->gayaTabel($sheet, 'B20:G24', 'E2F0D9', true, '94A3B8');
+        $sheet->getStyle('B24')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle('E21:E22')->getNumberFormat()->setFormatCode('0%');
+        $sheet->getStyle('F20:F24')->getNumberFormat()->setFormatCode('#,##0');
+
+        // Blok INCLUDE HARGA MAPPING di bawah TOTAL HASIL (Baris 26 berwarna kuning #FFFF00 bila ada Mapping)
+        $cellIncludeMapping = null;
+        $rBonHeader = 26;
+        if ($nilaiMapping > 0) {
+            $luasMappingDisplay = (float) ($d['totalLuasMapping'] ?? 0);
+            $tarifMappingDisplay = $luasMappingDisplay > 0 ? round($nilaiMapping / $luasMappingDisplay) : 30000;
+            $sheet->mergeCells('D26:E26');
+            $sheet->setCellValue('B26', 'INCLUDE HARGA MAPPING (' . strtoupper($periode) . ')');
+            $sheet->setCellValue('C26', ':');
+            $sheet->setCellValue('D26', number_format($luasMappingDisplay, 2, ',', '.') . ' Ha * Rp. ' . number_format($tarifMappingDisplay, 0, ',', '.'));
+            $sheet->setCellValue('F26', '=');
+            $sheet->setCellValue('G26', $hasMappingCell ? "='LAMPIRAN'!{$coordsLampiran['cellTotalMapping']}" : $nilaiMapping);
+            $this->gayaTabel($sheet, 'B26:G26', 'FFFF00', true, '94A3B8');
+            $sheet->getStyle('D26:F26')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle('G26')->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getRowDimension(26)->setRowHeight(22);
+            $cellIncludeMapping = 'G26';
+            $rBonHeader = 28;
+        }
+
+        // Blok BON OPERASIONAL
+        $sheet->setCellValue("B{$rBonHeader}", 'BON OPERASIONAL');
+        $sheet->getStyle("B{$rBonHeader}")->getFont()->setBold(true);
+
+        $valEnterteint = ! empty($coordsLampiran['cellLuasRealisasi'])
+            ? "='LAMPIRAN'!{$coordsLampiran['cellLuasRealisasi']}*{$tarifEnterteint}"
+            : (float) ($d['totalEnterteint'] ?? 0);
+
+        $barisBon = [
+            ['operasional', 'Operasional', ! empty($coordsAllRincian['cellOps']) ? "='ALL RINCIAN'!{$coordsAllRincian['cellOps']}" : (float) ($d['totalOperasional'] ?? 0)],
+            ['sparepart', 'Sparepart', ! empty($coordsAllRincian['cellSparepart']) ? "='ALL RINCIAN'!{$coordsAllRincian['cellSparepart']}" : (float) ($d['totalSparepart'] ?? 0)],
+            ['kasbon', 'Bon Dana Cash', ! empty($coordsAllRincian['cellKasbon']) ? "='ALL RINCIAN'!{$coordsAllRincian['cellKasbon']}" : (float) ($d['totalKasbonKru'] ?? 0)],
+            ['gaji', 'Gaji', ! empty($coordsAllRincian['cellGaji']) ? "='ALL RINCIAN'!{$coordsAllRincian['cellGaji']}" : (float) ($d['totalGajiTim'] ?? 0)],
+            ['kantin', 'Bon Kantin', ! empty($coordsAllRincian['cellKantin']) ? "='ALL RINCIAN'!{$coordsAllRincian['cellKantin']}" : (float) ($d['totalRansumKantin'] ?? 0)],
+            ['rental_mobil', 'RENTAL MOBIL', ! empty($coordsAllRincian['cellRentalMobil']) ? "='ALL RINCIAN'!{$coordsAllRincian['cellRentalMobil']}" : (float) ($d['totalRentalMobil'] ?? 0)],
+            ['rental_ketek', 'RENTAL KETEK', ! empty($coordsAllRincian['cellRentalKetek']) ? "='ALL RINCIAN'!{$coordsAllRincian['cellRentalKetek']}" : (float) ($d['totalRentalKetek'] ?? 0)],
+            ['enterteint', 'Enterteint (ADM Rp. ' . number_format($tarifEnterteint, 0, ',', '.') . ')', $valEnterteint], // Baris 34
         ];
 
-        $r = 5;
-        foreach ($rowsPendapatan as $idx => $item) {
-            $sheet->setCellValue("A{$r}", $item[0]);
-            $sheet->setCellValue("B{$r}", $item[1]);
-            $sheet->setCellValue("C{$r}", $item[2]);
-            $sheet->setCellValue("D{$r}", $item[3]);
-
-            $sheet->getStyle("B{$r}")->getNumberFormat()->setFormatCode($item[2] === 'Ha' ? '#,##0.00' : '#,##0');
-            $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-
-            if ($idx === 4) {
-                $sheet->getStyle("A{$r}:D{$r}")->getFont()->setBold(true)->setColor(new Color('065F46'));
-                $sheet->getStyle("A{$r}:D{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFD1FAE5');
-            } else {
-                $bg = $idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
-                $sheet->getStyle("A{$r}:D{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($bg);
-            }
-            $sheet->getStyle("A{$r}:D{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(22);
-            $r++;
-        }
-
-        // Bagian B: BIAYA & BON OPERASIONAL
-        $r++;
-        $sheet->mergeCells("A{$r}:D{$r}");
-        $sheet->setCellValue("A{$r}", 'B. PENGELUARAN & BON OPERASIONAL UNIT (BULAN BERJALAN)');
-        $sheet->getStyle("A{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle("A{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF1E3A8A');
-        $sheet->getRowDimension($r)->setRowHeight(25);
-
-        $sumifOps = function (string $kategoriJudul, float $fallback) use ($coordsOps) {
-            if (! empty($coordsOps) && ($coordsOps['t4End'] ?? -1) >= ($coordsOps['t4Start'] ?? 0)) {
-                return "=SUMIF('Rincian Operasional'!C{$coordsOps['t4Start']}:C{$coordsOps['t4End']},\"{$kategoriJudul}\",'Rincian Operasional'!E{$coordsOps['t4Start']}:E{$coordsOps['t4End']})";
-            }
-
-            return $fallback;
-        };
-
-        $tarifEnterteint = (float) ($tim?->biaya_enterteint_per_ha ?? 10000);
-        $valEnterteint = ! empty($coordsRealisasi['cellLuasRealisasi'])
-            ? "='Lampiran Realisasi'!{$coordsRealisasi['cellLuasRealisasi']}*{$tarifEnterteint}"
-            : $enterteint;
-
-        $rowsBiaya = [
-            ['operasional', 'Operasional Lapangan (Solar BBM, Belanja Logistik, Antar Drone)', ! empty($coordsOps['cellOperasional']) ? "='Rincian Operasional'!{$coordsOps['cellOperasional']}" : $operasional, 'Sheet 5 - Rincian Operasional'],
-            ['sparepart', 'Bon Suku Cadang / Sparepart (Nomor PI Resmi)', ! empty($coordsOps['cellSparepart']) ? "='Rincian Operasional'!{$coordsOps['cellSparepart']}" : $sparepart, 'Sheet 5 - Bon PI'],
-            ['gaji', 'Gaji Bersih Tim Lapangan & Admin (Pilot, Kru, Adm)', ! empty($coordsGaji['cellTotalGajiTim']) ? "='Slip Gaji'!{$coordsGaji['cellTotalGajiTim']}" : $gajiTim, 'Sheet 4 - Slip Gaji'],
-            ['kasbon', 'Bon Dana Cash / Kasbon Kru Lapangan', ! empty($coordsOps['cellKasbon']) ? "='Rincian Operasional'!{$coordsOps['cellKasbon']}" : $kasbonKru, 'Sheet 5 - Pinjaman Kru'],
-            ['ransum', 'Bon Ransum Konsumsi Tim & Kantin Distrik', ! empty($coordsRansum['cellTotalRansum']) ? "='Ransum & Kantin'!{$coordsRansum['cellTotalRansum']}" : $ransumKantin, 'Sheet 6 - Ransum & Kantin'],
-            ['rental_mobil', 'Rental Mobil Operasional Unit', $sumifOps('Rental Mobil', $rentalMobil), 'Sheet 5 - Sewa & Transport'],
-            ['rental_ketek', 'Rental Ketek / Ketinting (Perahu Air)', $sumifOps('Rental Ketek', $rentalKetek), 'Sheet 5 - Transportasi Air'],
-            ['upah_langsir', 'Upah Langsir Pupuk / Pestisida', $sumifOps('Upah Langsir', $upahLangsir), 'Sheet 5 - Tenaga Langsir'],
-            ['enterteint', 'Enterteint / Koordinasi Lapangan (' . number_format($luasRealisasi, 2) . ' Ha @ Rp ' . number_format($tarifEnterteint, 0, ',', '.') . ')', $valEnterteint, 'Koordinasi Mandor/Distrik'],
-            ['bon_pribadi', 'Bon Pribadi Owner / Keperluan Khusus', $sumifOps('Bon Pribadi', $bonPribadi), 'Sheet 5 - Bon Pemilik Unit'],
-            ['lain_lain', 'Pengeluaran Lain-lain Unit', $sumifOps('Lain Lain', $lainLain), 'Sheet 5 - Biaya Lainnya'],
-            ['klaim_mapping', 'Klaim Jasa Mapping (Payment Mapping)', ! empty($coordsRealisasi['cellTotalMapping']) ? "='Lampiran Realisasi'!{$coordsRealisasi['cellTotalMapping']}" : $klaimMapping, 'Di Luar Potongan ADM/Investor'],
+        $opsExtras = [
+            ['upah_langsir', 'Upah Langsir', 'cellUpahLangsir', (float) ($d['totalUpahLangsir'] ?? 0)],
+            ['klaim_mapping', 'Klaim Jasa Mapping', 'cellMapping', (float) ($d['totalKlaimMapping'] ?? 0)],
+            ['bonus_bos', 'Bonus Bos / Enterteint Tambahan', 'cellBonusBos', (float) ($d['totalBonusBos'] ?? 0)],
+            ['bon_pribadi', 'Bon Pribadi Owner', 'cellBonPribadi', (float) ($d['totalBonPribadi'] ?? 0)],
+            ['lain_lain', 'Lain-lain', 'cellLainLain', (float) ($d['totalLainLain'] ?? 0)],
+            ['angsuran_mobil', 'Angsuran Mobil', 'cellAngsuran', (float) ($d['totalAngsuranMobil'] ?? 0)],
+            ['aset', 'Aset', 'cellAset', (float) ($d['totalAset'] ?? 0)],
+            ['maintenance', 'Maintenance', 'cellMaintenance', (float) ($d['totalMaintenance'] ?? 0)],
+            ['ujroh', 'Ujroh', 'cellUjroh', (float) ($d['totalUjroh'] ?? 0)],
         ];
-        if (($ekstra['totalBonusBos'] ?? 0) > 0) {
-            $tarifBonusBos = (float) ($ekstra['tarifBonusBosPerHa'] ?? 0);
-            $valBonusBos = ! empty($coordsRealisasi['cellLuasRealisasi'])
-                ? "='Lampiran Realisasi'!{$coordsRealisasi['cellLuasRealisasi']}*{$tarifBonusBos}"
-                : $ekstra['totalBonusBos'];
-            $rowsBiaya[] = ['bonus_bos', 'Bonus Bos / Enterteint Tambahan (' . number_format($luasRealisasi, 2) . ' Ha @ Rp ' . number_format($tarifBonusBos, 0, ',', '.') . ')', $valBonusBos, 'Bonus Lapangan'];
-        }
-        if (($ekstra['totalAngsuranMobil'] ?? 0) > 0) {
-            $rowsBiaya[] = ['angsuran_mobil', 'Angsuran Mobil Unit', $sumifOps('Angsuran Mobil', (float) $ekstra['totalAngsuranMobil']), 'Sheet 5 - Biaya Khusus'];
-        }
-        if (($ekstra['totalAset'] ?? 0) > 0) {
-            $rowsBiaya[] = ['aset', 'Aset / Pengadaan Peralatan Unit', $sumifOps('Aset', (float) $ekstra['totalAset']), 'Sheet 5 - Biaya Khusus'];
-        }
-        if (($ekstra['totalMaintenance'] ?? 0) > 0) {
-            $rowsBiaya[] = ['maintenance', 'Maintenance / Perawatan Unit', $sumifOps('Maintenance', (float) $ekstra['totalMaintenance']), 'Sheet 5 - Biaya Khusus'];
-        }
-        if (($ekstra['totalUjroh'] ?? 0) > 0) {
-            $rowsBiaya[] = ['ujroh', 'Ujroh / Fee Koordinasi', $sumifOps('Ujroh', (float) $ekstra['totalUjroh']), 'Sheet 5 - Biaya Khusus'];
+        foreach ($opsExtras as [$kExtra, $lblExtra, $coordKey, $nomExtra]) {
+            if ($nomExtra > 0 || ! empty($coordsAllRincian[$coordKey])) {
+                if ($nomExtra > 0) {
+                    $valExtra = ! empty($coordsAllRincian[$coordKey])
+                        ? "='ALL RINCIAN'!{$coordsAllRincian[$coordKey]}"
+                        : $nomExtra;
+                    $barisBon[] = [$kExtra, $lblExtra, $valExtra];
+                }
+            }
         }
 
-        $r++;
-        $rBiayaStart = $r;
+        $r = $rBonHeader + 1;
+        $rBonStart = $r;
         $cellBiaya = [];
-        foreach ($rowsBiaya as $idx => $b) {
-            $sheet->setCellValue("A{$r}", $b[1]);
-            $sheet->setCellValue("B{$r}", $b[2]);
-            $sheet->setCellValue("C{$r}", 'Rp');
-            $sheet->setCellValue("D{$r}", $b[3]);
-            $sheet->getStyle("B{$r}")->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-
-            $bg = $idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
-            $sheet->getStyle("A{$r}:D{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($bg);
-            $sheet->getStyle("A{$r}:D{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(22);
-            $cellBiaya[$b[0]] = "B{$r}";
+        foreach ($barisBon as $item) {
+            $sheet->setCellValue("B{$r}", $item[1]);
+            $sheet->setCellValue("C{$r}", ':');
+            $sheet->setCellValue("D{$r}", $item[2]);
+            $sheet->getStyle("D{$r}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getRowDimension($r)->setRowHeight(20);
+            $cellBiaya[$item[0]] = "D{$r}";
             $r++;
         }
-        $rBiayaEnd = $r - 1;
-        $rTotalPengeluaran = $r;
-        $sheet->setCellValue("A{$r}", 'TOTAL PENGELUARAN & BON OPERASIONAL');
-        $sheet->setCellValue("B{$r}", "=SUM(B{$rBiayaStart}:B{$rBiayaEnd})");
-        $sheet->setCellValue("C{$r}", 'Rp');
-        $sheet->setCellValue("D{$r}", 'Total Seluruh Pengurang');
-        $sheet->getStyle("B{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("A{$r}:D{$r}")->getFont()->setBold(true)->setColor(new Color('991B1B'));
-        $sheet->getStyle("A{$r}:D{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFFEE2E2');
-        $sheet->getStyle("A{$r}:D{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-        $sheet->getRowDimension($r)->setRowHeight(22);
-        $r++;
+        $rBonEnd = $r - 1;
+        $rTotalBon = $r + 1;
+        $sheet->setCellValue("G{$rTotalBon}", "=SUM(D{$rBonStart}:D{$rBonEnd})");
+        $sheet->getStyle("G{$rTotalBon}")->getFont()->setBold(true);
+        $sheet->getStyle("G{$rTotalBon}")->getNumberFormat()->setFormatCode('#,##0');
 
-        // Bagian C: PROFIT UNIT DRONE
-        $r++;
-        $sheet->mergeCells("A{$r}:D{$r}");
-        $sheet->setCellValue("A{$r}", 'C. SISA HASIL / PROFIT UNIT DRONE BERTUAH');
-        $sheet->getStyle("A{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle("A{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF047857');
-        $sheet->getRowDimension($r)->setRowHeight(25);
+        // PROFIT DRONE BERTUAH (#A9D18E green)
+        $rProfit = $rTotalBon + 2;
+        $sheet->mergeCells("B{$rProfit}:E{$rProfit}");
+        $sheet->mergeCells("F{$rProfit}:G{$rProfit}");
+        $sheet->setCellValue("B{$rProfit}", 'PROFIT DRONE BERTUAH');
+        $sheet->setCellValue("F{$rProfit}", $cellIncludeMapping !== null ? "=F24+{$cellIncludeMapping}-G{$rTotalBon}" : "=F24-G{$rTotalBon}");
+        $this->gayaTabel($sheet, "B{$rProfit}:G{$rProfit}", 'A9D18E', true, '64748B');
+        $sheet->getStyle("F{$rProfit}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getRowDimension($rProfit)->setRowHeight(23);
 
-        $r++;
-        $rHasilC = $r;
-        $sheet->setCellValue("A{$r}", 'Hasil Bersih Unit (' . round($persenBersihUnit) . '%)');
-        $sheet->setCellValue("B{$r}", '=B9');
-        $sheet->setCellValue("C{$r}", 'Rp');
-        $sheet->setCellValue("D{$r}", 'Net Pendapatan');
-        $sheet->getStyle("B{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("A{$r}:D{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-        $sheet->getRowDimension($r)->setRowHeight(22);
-
-        $r++;
-        $rKeluarC = $r;
-        $sheet->setCellValue("A{$r}", 'Total Pengeluaran Bon Operasional');
-        $sheet->setCellValue("B{$r}", "=-B{$rTotalPengeluaran}");
-        $sheet->setCellValue("C{$r}", 'Rp');
-        $sheet->setCellValue("D{$r}", 'Akumulasi Beban');
-        $sheet->getStyle("B{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("A{$r}:D{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-        $sheet->getRowDimension($r)->setRowHeight(22);
-
-        $r++;
-        $rProfit = $r;
-        $sheet->setCellValue("A{$r}", 'PROFIT BERSIH DRONE BERTUAH (DITRANSFER)');
-        $sheet->setCellValue("B{$r}", "=B{$rHasilC}+B{$rKeluarC}");
-        $sheet->setCellValue("C{$r}", 'Rp');
-        $sheet->setCellValue("D{$r}", 'Laba Bersih Ditransfer');
-        $sheet->getStyle("B{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("A{$r}:D{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('065F46'));
-        $sheet->getStyle("A{$r}:D{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFD1FAE5');
-        $sheet->getStyle("A{$r}:D{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('059669'));
-        $sheet->getRowDimension($r)->setRowHeight(24);
-
+        $r = $rProfit;
         $rProfitFinal = $rProfit;
         $cellHutangAwal = null;
         $cellBayarHutang = null;
         $cellHutangAkhir = null;
-        if (($ekstra['hutangModalAwal'] ?? 0) > 0) {
+
+        if (($d['hutangModalAwal'] ?? 0) > 0) {
             $rHutangAwal = $r + 1;
             $rBayarHutang = $r + 2;
             $rHutangAkhir = $r + 3;
             $rProfitFinal = $r + 4;
-            $cellHutangAwal = "B{$rHutangAwal}";
-            $cellBayarHutang = "B{$rBayarHutang}";
-            $cellHutangAkhir = "B{$rHutangAkhir}";
+            $cellHutangAwal = "F{$rHutangAwal}";
+            $cellBayarHutang = "F{$rBayarHutang}";
+            $cellHutangAkhir = "F{$rHutangAkhir}";
 
-            $barisHutang = [
-                ['Rolling Hutang Modal Awal Unit', -(float) $ekstra['hutangModalAwal'], 'Kewajiban Modal Unit'],
-                ['Pelunasan Hutang Modal Bulan Ini (Dari Profit)', "=-MIN(ABS(B{$rHutangAwal}),MAX(0,B{$rProfit}))", 'Otomatis Saat Profit > 0'],
-                ['Sisa Saldo Hutang Modal Akhir Unit', "=ABS(B{$rHutangAwal})+B{$rBayarHutang}", 'Sisa Rolling Bulan Depan'],
-                ['SISA PROFIT SETELAH ROLLING HUTANG MODAL', "=B{$rProfit}+B{$rBayarHutang}", 'Profit Final Dibagikan'],
-            ];
-            foreach ($barisHutang as $bh) {
+            foreach ([
+                ['Rolling Hutang Modal Awal Unit', -(float) $d['hutangModalAwal']],
+                ['Pelunasan Hutang Modal Bulan Ini', "=-MIN(ABS(F{$rHutangAwal}),MAX(0,F{$rProfit}))"],
+                ['Sisa Saldo Hutang Modal Akhir', "=ABS(F{$rHutangAwal})+F{$rBayarHutang}"],
+                ['SISA PROFIT SETELAH HUTANG MODAL', "=F{$rProfit}+F{$rBayarHutang}"],
+            ] as $bh) {
                 $r++;
-                $sheet->setCellValue("A{$r}", $bh[0]);
-                $sheet->setCellValue("B{$r}", $bh[1]);
-                $sheet->setCellValue("C{$r}", 'Rp');
-                $sheet->setCellValue("D{$r}", $bh[2]);
-                $sheet->getStyle("B{$r}")->getNumberFormat()->setFormatCode('#,##0');
-                $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                $sheet->getStyle("A{$r}:D{$r}")->getFont()->setBold(true);
-                $sheet->getStyle("A{$r}:D{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFFEF3C7');
-                $sheet->getStyle("A{$r}:D{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('D97706'));
-                $sheet->getRowDimension($r)->setRowHeight(22);
+                $sheet->mergeCells("B{$r}:E{$r}");
+                $sheet->mergeCells("F{$r}:G{$r}");
+                $sheet->setCellValue("B{$r}", $bh[0]);
+                $sheet->setCellValue("F{$r}", $bh[1]);
+                $this->gayaTabel($sheet, "B{$r}:G{$r}", 'FEF3C7', true, 'D97706');
+                $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
             }
         }
 
         $splitCoords = [];
-        if (($ekstra['skemaProfitSplit'] ?? Tim::SPLIT_STANDAR) === Tim::SPLIT_CUSTOM) {
-            $pctOwner = (float) ($ekstra['persenSplitOwner'] ?? 50);
-            $pctPengelola = (float) ($ekstra['persenSplitPengelola'] ?? 25);
-            $pctKas = (float) ($ekstra['persenSplitKasUnit'] ?? 25);
-            $barisSplit = [
-                ['owner', 'Profit Split Owner (' . number_format($pctOwner, 0) . '%)', "=MAX(0,B{$rProfitFinal})*({$pctOwner}/100)", 'Bagian Owner / Pemodal'],
-                ['pengelola', 'Profit Split Pengelola / Kepala (' . number_format($pctPengelola, 0) . '%)', "=MAX(0,B{$rProfitFinal})*({$pctPengelola}/100)", 'Bagian Manajemen Lapangan'],
-                ['kas', 'Profit Split Kas Unit (' . number_format($pctKas, 0) . '%)', "=MAX(0,B{$rProfitFinal})*({$pctKas}/100)", 'Cadangan Kas Operasional'],
-            ];
-            foreach ($barisSplit as $bs) {
+        if (($d['skemaProfitSplit'] ?? Tim::SPLIT_STANDAR) === Tim::SPLIT_CUSTOM) {
+            $pctOwner = (float) ($d['persenSplitOwner'] ?? 50);
+            $pctPengelola = (float) ($d['persenSplitPengelola'] ?? 25);
+            $pctKas = (float) ($d['persenSplitKasUnit'] ?? 25);
+            foreach ([
+                ['owner', 'Profit Split Owner (' . number_format($pctOwner, 0) . '%)', "=MAX(0,F{$rProfitFinal})*({$pctOwner}/100)"],
+                ['pengelola', 'Profit Split Pengelola (' . number_format($pctPengelola, 0) . '%)', "=MAX(0,F{$rProfitFinal})*({$pctPengelola}/100)"],
+                ['kas', 'Profit Split Kas Unit (' . number_format($pctKas, 0) . '%)', "=MAX(0,F{$rProfitFinal})*({$pctKas}/100)"],
+            ] as $bs) {
                 $r++;
-                $sheet->setCellValue("A{$r}", $bs[1]);
-                $sheet->setCellValue("B{$r}", $bs[2]);
-                $sheet->setCellValue("C{$r}", 'Rp');
-                $sheet->setCellValue("D{$r}", $bs[3]);
-                $sheet->getStyle("B{$r}")->getNumberFormat()->setFormatCode('#,##0');
-                $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                $sheet->getStyle("A{$r}:D{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE0E7FF');
-                $sheet->getStyle("A{$r}:D{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('6366F1'));
-                $sheet->getRowDimension($r)->setRowHeight(21);
-                $splitCoords[$bs[0]] = "B{$r}";
+                $sheet->mergeCells("B{$r}:E{$r}");
+                $sheet->mergeCells("F{$r}:G{$r}");
+                $sheet->setCellValue("B{$r}", $bs[1]);
+                $sheet->setCellValue("F{$r}", $bs[2]);
+                $this->gayaTabel($sheet, "B{$r}:G{$r}", 'E0E7FF', true, '6366F1');
+                $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
+                $splitCoords[$bs[0]] = "F{$r}";
             }
         }
 
-        // Bagian D: REKAPITULASI BON / PIUTANG PEMILIK UNIT
-        $namaOwner = trim((string) ($tim?->drone?->nama_pemilik ?? '')) ?: 'Pemilik Unit';
+        // Blok PEMBAYARAN ringkas di bawah Profit (format ALL lama)
         $r += 2;
-        $sheet->mergeCells("A{$r}:D{$r}");
-        $sheet->setCellValue("A{$r}", 'D. REKAPITULASI BON / PIUTANG PEMILIK UNIT (' . strtoupper($namaOwner) . ')');
-        $sheet->getStyle("A{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle("A{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF991B1B');
-        $sheet->getRowDimension($r)->setRowHeight(25);
+        $sheet->mergeCells("B{$r}:G{$r}");
+        $sheet->setCellValue("B{$r}", 'PEMBAYARAN DRONE ' . $nomorDrone);
+        $this->gayaTabel($sheet, "B{$r}:G{$r}", 'A9D18E', true, '64748B');
 
-        $r++;
-        $rPiutangStart = $r;
-        $rowsPiutang = [
-            ['Sisa Bon / Piutang Bulan Sebelumnya (Kumulatif)', -$sisaPiutangBulanLalu, 'Saldo Piutang Lalu'],
-            ['Penggantian Bon Bulan Berjalan (' . $periode . ')', "=-{$cellBiaya['bon_pribadi']}", 'Bon Baru Bulan Ini'],
-            ['TOTAL SISA SALDO PIUTANG BERJALAN PEMILIK', "=SUM(B{$rPiutangStart}:B" . ($rPiutangStart + 1) . ')', 'Kewajiban Penggantian'],
+        $r += 2;
+        $rBayarStart = $r;
+        $bayarRows = [
+            ['GAJI', "={$cellBiaya['gaji']}"],
+            ['BON KANTIN', "={$cellBiaya['kantin']}"],
+            ['RENTAL', "={$cellBiaya['rental_mobil']}+{$cellBiaya['rental_ketek']}" . (! empty($cellBiaya['upah_langsir']) ? "+{$cellBiaya['upah_langsir']}" : '')],
+            ['ENTERTEINT', "={$cellBiaya['enterteint']}"],
         ];
-
-        foreach ($rowsPiutang as $idx => $p) {
-            $sheet->setCellValue("A{$r}", $p[0]);
-            $sheet->setCellValue("B{$r}", $p[1]);
-            $sheet->setCellValue("C{$r}", 'Rp');
-            $sheet->setCellValue("D{$r}", $p[2]);
-            $sheet->getStyle("B{$r}")->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-
-            if ($idx === 2) {
-                $sheet->getStyle("A{$r}:D{$r}")->getFont()->setBold(true)->setColor(new Color('991B1B'));
-                $sheet->getStyle("A{$r}:D{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFFEE2E2');
-            } else {
-                $bg = $idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
-                $sheet->getStyle("A{$r}:D{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($bg);
-            }
-            $sheet->getStyle("A{$r}:D{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(22);
+        foreach ($bayarRows as $br) {
+            $sheet->setCellValue("B{$r}", $br[0]);
+            $sheet->setCellValue("C{$r}", ':');
+            $sheet->setCellValue("D{$r}", $br[1]);
+            $sheet->getStyle("D{$r}")->getNumberFormat()->setFormatCode('#,##0');
             $r++;
         }
+        $rBayarEnd = $r - 1;
+        $sheet->mergeCells("B{$r}:E{$r}");
+        $sheet->mergeCells("F{$r}:G{$r}");
+        $sheet->setCellValue("B{$r}", 'TOTAL PEMBAYARAN');
+        $sheet->setCellValue("F{$r}", "=SUM(D{$rBayarStart}:D{$rBayarEnd})");
+        $this->gayaTabel($sheet, "B{$r}:G{$r}", 'A9D18E', true, '64748B');
+        $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
 
-        // Lebar Kolom Terukur
-        $sheet->getColumnDimension('A')->setWidth(50);
-        $sheet->getColumnDimension('B')->setWidth(20);
-        $sheet->getColumnDimension('C')->setWidth(8);
-        $sheet->getColumnDimension('D')->setWidth(28);
+        // Rekap Piutang Owner bila ada
+        $sisaPiutang = (float) ($d['sisaPiutangBulanLalu'] ?? 0);
+        $bonPribadi = (float) ($d['bonPribadi'] ?? ($d['totalBonPribadi'] ?? 0));
+        if ($sisaPiutang > 0 || $bonPribadi > 0) {
+            $r += 2;
+            $sheet->setCellValue("B{$r}", 'PIUTANG OWNER BULAN LALU');
+            $sheet->setCellValue("C{$r}", ':');
+            $sheet->setCellValue("D{$r}", -$sisaPiutang);
+            $sheet->getStyle("D{$r}")->getNumberFormat()->setFormatCode('#,##0');
+            $r++;
+            $sheet->setCellValue("B{$r}", 'SISA SALDO PIUTANG OWNER');
+            $sheet->setCellValue("C{$r}", ':');
+            $sheet->setCellValue("D{$r}", '=D' . ($r - 1) . (! empty($cellBiaya['bon_pribadi']) ? "-{$cellBiaya['bon_pribadi']}" : ''));
+            $sheet->getStyle("B{$r}:D{$r}")->getFont()->setBold(true);
+            $sheet->getStyle("D{$r}")->getNumberFormat()->setFormatCode('#,##0');
+        }
+
+        // Tanda Tangan
+        $rTtd = $r + 2;
+        $sheet->mergeCells("B{$rTtd}:C{$rTtd}");
+        $sheet->mergeCells("E{$rTtd}:G{$rTtd}");
+        $sheet->mergeCells('B' . ($rTtd + 5) . ':C' . ($rTtd + 5));
+        $sheet->mergeCells('E' . ($rTtd + 5) . ':G' . ($rTtd + 5));
+        $sheet->mergeCells('B' . ($rTtd + 6) . ':C' . ($rTtd + 6));
+        $sheet->mergeCells('E' . ($rTtd + 6) . ':G' . ($rTtd + 6));
+        $namaOwner = trim((string) ($tim?->drone?->nama_pemilik ?? '')) ?: 'REDI PRABOWO';
+        $this->gayaBlokTtd($sheet, $rTtd, 'B', 'E', $namaOwner, 'ADMIN / OWNER', 'Tiara', 'Drone Bertuah');
+
+        $sheet->getColumnDimension('A')->setWidth(6);
+        $sheet->getColumnDimension('B')->setWidth(38);
+        $sheet->getColumnDimension('C')->setWidth(2);
+        $sheet->getColumnDimension('D')->setWidth(24);
+        $sheet->getColumnDimension('E')->setWidth(12);
+        $sheet->getColumnDimension('F')->setWidth(14);
+        $sheet->getColumnDimension('G')->setWidth(22);
 
         return [
-            'cellHasilBersih' => 'B9',
-            'cellTotalPengeluaran' => "B{$rTotalPengeluaran}",
-            'cellProfitBersih' => "B{$rProfit}",
-            'cellProfitFinal' => "B{$rProfitFinal}",
+            'cellHasilBersih' => 'F24',
+            'cellIncludeMapping' => $cellIncludeMapping,
+            'cellEnterteint' => $cellBiaya['enterteint'],
+            'cellTotalPengeluaran' => "G{$rTotalBon}",
+            'cellProfitBersih' => "F{$rProfit}",
+            'cellProfitFinal' => "F{$rProfitFinal}",
             'cellHutangAwal' => $cellHutangAwal,
             'cellBayarHutang' => $cellBayarHutang,
             'cellHutangAkhir' => $cellHutangAkhir,
@@ -1855,11 +1958,9 @@ class EksporExcelService
     }
 
     /**
-     * SHEET 3: Lampiran Realisasi Pekerjaan (Standar Resmi 11/14 Kolom).
-     *
-     * @param  \Illuminate\Support\Collection<int, DetailRealisasi>  $daftarDetail
+     * SHEET 3: LAMPIRAN (Format LAMPIRAN HASIL PEKERJAAN DRONE Klasik + Kolom Q Tersembunyi untuk Kategori Premi).
      */
-    private function susunSheetRealisasi(
+    private function susunSheetLampiran(
         Worksheet $sheet,
         $daftarBarisRealisasi,
         string $periode,
@@ -1867,9 +1968,6 @@ class EksporExcelService
         float $totalLuasSpk,
         float $totalLuasRealisasi,
         float $totalNilai,
-        float $adm,
-        float $investor,
-        float $bersih,
         ?Tim $tim = null,
         float $persenInvestor = 15.0,
         float $persenBersihUnit = 80.0,
@@ -1880,67 +1978,58 @@ class EksporExcelService
         $sheet->getPageSetup()->setOrientation(PageSetup::ORIENTATION_LANDSCAPE);
         $sheet->getPageSetup()->setFitToWidth(1)->setFitToHeight(0);
 
-        $kolomAkhir = $tampilkanHarga ? 'P' : 'L';
+        $nomorDrone = $tim?->drone?->nomor_drone ?? 'UNIT';
+        $kolomAkhir = $tampilkanHarga ? 'P' : 'O';
 
-        $sheet->mergeCells('A1:' . $kolomAkhir . '1');
-        $sheet->setCellValue('A1', 'LAMPIRAN HASIL PEKERJAAN DRONE SPRAYING & MAPPING');
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13)->setColor(new Color('0B2E24'));
-        $sheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->mergeCells("B2:{$kolomAkhir}2");
+        $sheet->setCellValue('B2', 'LAMPIRAN HASIL PEKERJAAN DRONE ' . $nomorDrone);
+        $sheet->getStyle('B2')->getFont()->setBold(true)->setSize(13)->setColor(new Color('0B2E24'));
+        $sheet->getRowDimension(2)->setRowHeight(24);
 
-        $sheet->mergeCells('A2:' . $kolomAkhir . '2');
-        $sheet->setCellValue('A2', 'PT. PANLIBATA ANDALAS BERTUAH — PERIODE: ' . $periode . ' — STANDAR RESMI');
-        $sheet->getStyle('A2')->getFont()->setSize(10)->setColor(new Color('5B6C64'))->setBold(true);
-        $sheet->getStyle('A2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $this->isiInfoHeaderKlasik($sheet, 'B', 'C', 'E', [
+            ['JENIS PERKERJAAN', 'HAMA PENYAKIT VIA DRONE', true],
+            ['SPK NO', 'PAB', false],
+            ['SUB', 'DRONE BERTUAH ' . $nomorDrone, false],
+            ['PERIODE', strtoupper($periode), false],
+            ['RUTE', $tim?->distrik?->nama_distrik ?? '-', false],
+        ], 4);
 
-        // Header Kolom
+        // Header Kolom di Baris 11 (#A9D18E green)
+        $sheet->mergeCells('B11:C11');
+        $headers = [
+            'B11' => 'KETERANGAN',
+            'D11' => 'TGL',
+            'E11' => 'SPK',
+            'F11' => 'LUAS SPK',
+            'G11' => 'PETAK',
+            'H11' => 'LUAS',
+            'I11' => 'Ha',
+            'J11' => 'PEKERJAAN',
+            'K11' => $tampilkanHarga ? 'HARGA' : 'PILOT',
+            'L11' => $tampilkanHarga ? '' : 'HELPER',
+            'M11' => $tampilkanHarga ? 'TOTAL' : 'STATUS',
+            'N11' => 'SELISIH',
+            'O11' => 'CHECK',
+        ];
         if ($tampilkanHarga) {
-            $headers = [
-                'A4' => 'TGL',
-                'B4' => 'SPK',
-                'C4' => 'TIM',
-                'D4' => 'PILOT',
-                'E4' => 'HELPER',
-                'F4' => 'LUASAN SPK',
-                'G4' => 'Ha',
-                'H4' => 'PEKERJAAN',
-                'I4' => 'PETAK',
-                'J4' => 'LUAS',
-                'K4' => 'Ha',
-                'L4' => 'HARGA (Rp)',
-                'M4' => 'TOTAL (Rp)',
-                'N4' => 'CHECK',
-                'O4' => 'KATEGORI',
-                'P4' => 'JASA MAPPING (Rp)',
-            ];
-        } else {
-            $headers = [
-                'A4' => 'TGL',
-                'B4' => 'SPK',
-                'C4' => 'TIM',
-                'D4' => 'PILOT',
-                'E4' => 'HELPER',
-                'F4' => 'LUASAN SPK',
-                'G4' => 'Ha',
-                'H4' => 'PEKERJAAN',
-                'I4' => 'PETAK',
-                'J4' => 'LUAS',
-                'K4' => 'Ha',
-                'L4' => 'CHECK',
-            ];
+            $headers['P11'] = 'JASA MAPPING';
+            $headers['Q11'] = 'KATEGORI';
+            $headers['R11'] = 'COPILOT';
         }
-
         foreach ($headers as $cell => $text) {
             $sheet->setCellValue($cell, $text);
         }
+        $this->gayaTabel($sheet, "B11:{$kolomAkhir}11", 'A9D18E', true, '64748B');
+        $sheet->getStyle("B11:{$kolomAkhir}11")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getRowDimension(11)->setRowHeight(26);
 
-        $headerRange = 'A4:' . $kolomAkhir . '4';
-        $sheet->getStyle($headerRange)->getFont()->setBold(true)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle($headerRange)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF0F3D2F');
-        $sheet->getStyle($headerRange)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getRowDimension(4)->setRowHeight(28);
+        if ($tampilkanHarga) {
+            $sheet->getColumnDimension('Q')->setVisible(false);
+            $sheet->getColumnDimension('R')->setVisible(false);
+        }
 
-        $barisIndex = 5;
-
+        $barisMulaiData = 12;
+        $barisIndex = 12;
         foreach ($daftarBarisRealisasi as $idx => $row) {
             $d = $row['detail'];
             $laporan = $d->laporan;
@@ -1950,212 +2039,171 @@ class EksporExcelService
             $luasRealisasi = (float) $row['luas_realisasi'];
             $tarifTotalSatuan = (float) $row['tarif_total'];
             $subtotal = (float) $row['subtotal_tagihan'];
-            $tanggalCheck = $row['check_label'];
 
             $namaPekerjaan = $d->jenisPekerjaan?->nama_pekerjaan ?? '-';
             if ($d->perlu_mapping) {
                 $namaPekerjaan .= ' (+Mapping)';
             }
 
-            $sheet->setCellValue('A' . $barisIndex, $d->tanggal_pekerjaan ? $d->tanggal_pekerjaan->format('d/m/Y') : '-');
-            $sheet->setCellValue('B' . $barisIndex, $spk?->nomor_spk ?? '-');
-            $sheet->setCellValue('C' . $barisIndex, $laporan?->tim?->nama_tim ?? '-');
-            $sheet->setCellValue('D' . $barisIndex, $laporan?->nama_pilot ?? '-');
-            $sheet->setCellValue('E' . $barisIndex, $laporan?->nama_helper ?? '—');
-            $sheet->setCellValue('F' . $barisIndex, $luasSpkDisplay > 0 ? $luasSpkDisplay : 0);
-            $sheet->setCellValue('G' . $barisIndex, 'Ha');
-            $sheet->setCellValue('H' . $barisIndex, $namaPekerjaan);
-            $sheet->setCellValue('I' . $barisIndex, $d->petak?->kode_petak ?? ($d->kode_petak_manual ?: '-'));
-            $sheet->setCellValue('J' . $barisIndex, $luasRealisasi);
-            $sheet->setCellValue('K' . $barisIndex, 'Ha');
+            $sheet->setCellValue("D{$barisIndex}", $d->tanggal_pekerjaan ? $d->tanggal_pekerjaan->format('d/m/Y') : '-');
+            $sheet->setCellValue("E{$barisIndex}", $spk?->nomor_spk ?? '-');
+            $sheet->setCellValue("F{$barisIndex}", $luasSpkDisplay > 0 ? $luasSpkDisplay : 0);
+            $sheet->setCellValue("G{$barisIndex}", $d->petak?->kode_petak ?? ($d->kode_petak_manual ?: '-'));
+            $sheet->setCellValue("H{$barisIndex}", $luasRealisasi);
+            $sheet->setCellValue("I{$barisIndex}", 'Ha');
+            $sheet->setCellValue("J{$barisIndex}", $namaPekerjaan);
 
             if ($tampilkanHarga) {
-                $sheet->setCellValue('L' . $barisIndex, $tarifTotalSatuan);
+                $sheet->setCellValue("K{$barisIndex}", $tarifTotalSatuan);
+                $sheet->setCellValue("L{$barisIndex}", '=');
                 $luasTagihPokokRow = (float) ($row['luas_tagih_pokok'] ?? 0);
                 if (! empty($row['is_pending'])) {
-                    $sheet->setCellValue('M' . $barisIndex, 0);
+                    $sheet->setCellValue("M{$barisIndex}", 0);
                 } elseif ($luasSpkDisplay > 0 && abs($luasTagihPokokRow - $luasSpkDisplay) < 0.01) {
-                    $sheet->setCellValue('M' . $barisIndex, "=F{$barisIndex}*L{$barisIndex}");
+                    $sheet->setCellValue("M{$barisIndex}", "=F{$barisIndex}*K{$barisIndex}");
                 } elseif ($luasTagihPokokRow > 0 && abs($luasTagihPokokRow - $luasRealisasi) < 0.01) {
-                    $sheet->setCellValue('M' . $barisIndex, "=J{$barisIndex}*L{$barisIndex}");
+                    $sheet->setCellValue("M{$barisIndex}", "=H{$barisIndex}*K{$barisIndex}");
                 } else {
-                    $sheet->setCellValue('M' . $barisIndex, $subtotal);
+                    $sheet->setCellValue("M{$barisIndex}", $subtotal);
                 }
-                $sheet->setCellValue('N' . $barisIndex, $tanggalCheck);
-                $sheet->setCellValue('O' . $barisIndex, (string) ($row['kategori_app'] ?? 'umum'));
+                $sheet->setCellValue("N{$barisIndex}", "=H{$barisIndex}-F{$barisIndex}");
+                $sheet->setCellValue("O{$barisIndex}", $row['check_label']);
+
                 $tarifMapRow = (float) ($row['tarif_mapping'] ?? 0);
                 $luasMapRow = (float) ($row['luas_tagih_mapping'] ?? 0);
                 if (! empty($row['is_pending']) || ! $d->perlu_mapping || $luasMapRow <= 0 || $tarifMapRow <= 0) {
-                    $sheet->setCellValue('P' . $barisIndex, 0);
+                    $sheet->setCellValue("P{$barisIndex}", 0);
                 } elseif ($luasSpkDisplay > 0 && abs($luasMapRow - $luasSpkDisplay) < 0.01) {
-                    $sheet->setCellValue('P' . $barisIndex, "=F{$barisIndex}*{$tarifMapRow}");
+                    $sheet->setCellValue("P{$barisIndex}", "=F{$barisIndex}*{$tarifMapRow}");
                 } elseif (abs($luasMapRow - $luasRealisasi) < 0.01) {
-                    $sheet->setCellValue('P' . $barisIndex, "=J{$barisIndex}*{$tarifMapRow}");
+                    $sheet->setCellValue("P{$barisIndex}", "=H{$barisIndex}*{$tarifMapRow}");
                 } else {
-                    $sheet->setCellValue('P' . $barisIndex, (float) ($row['subtotal_mapping'] ?? 0));
+                    $sheet->setCellValue("P{$barisIndex}", (float) ($row['subtotal_mapping'] ?? 0));
                 }
-                $sheet->getStyle('L' . $barisIndex)->getNumberFormat()->setFormatCode('#,##0');
-                $sheet->getStyle('M' . $barisIndex)->getNumberFormat()->setFormatCode('#,##0');
-                $sheet->getStyle('P' . $barisIndex)->getNumberFormat()->setFormatCode('#,##0');
-                $sheet->getStyle('N' . $barisIndex)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                $sheet->getStyle('O' . $barisIndex)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                $sheet->setCellValue("Q{$barisIndex}", (string) ($row['kategori_app'] ?? 'umum'));
+                $copilotLampiran = trim((string) ($laporan?->nama_copilot ?? ''));
+                $sheet->setCellValue("R{$barisIndex}", ($copilotLampiran !== '' && strtoupper($copilotLampiran) !== 'VACANT') ? $copilotLampiran : '-');
+
+                $sheet->getStyle("K{$barisIndex}")->getNumberFormat()->setFormatCode('#,##0');
+                $sheet->getStyle("M{$barisIndex}")->getNumberFormat()->setFormatCode('#,##0');
+                $sheet->getStyle("P{$barisIndex}")->getNumberFormat()->setFormatCode('#,##0');
+                $sheet->getStyle("L{$barisIndex}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             } else {
-                $sheet->setCellValue('L' . $barisIndex, $tanggalCheck);
-                $sheet->getStyle('L' . $barisIndex)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                $sheet->setCellValue("K{$barisIndex}", $laporan?->nama_pilot ?? '-');
+                $sheet->setCellValue("L{$barisIndex}", $laporan?->nama_helper ?? '-');
+                $sheet->setCellValue("M{$barisIndex}", $laporan?->status_laporan ?? '-');
+                $sheet->setCellValue("N{$barisIndex}", "=H{$barisIndex}-F{$barisIndex}");
+                $sheet->setCellValue("O{$barisIndex}", $row['check_label']);
             }
 
-            $sheet->getStyle('F' . $barisIndex)->getNumberFormat()->setFormatCode('#,##0.00');
-            $sheet->getStyle('J' . $barisIndex)->getNumberFormat()->setFormatCode('#,##0.00');
+            $sheet->getStyle("F{$barisIndex}")->getNumberFormat()->setFormatCode('#,##0.00');
+            $sheet->getStyle("H{$barisIndex}")->getNumberFormat()->setFormatCode('#,##0.00');
+            $sheet->getStyle("N{$barisIndex}")->getNumberFormat()->setFormatCode('#,##0.00');
+            $sheet->getStyle("D{$barisIndex}:E{$barisIndex}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("G{$barisIndex}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("I{$barisIndex}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("O{$barisIndex}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
-            // Alignment rapi
-            $sheet->getStyle('A' . $barisIndex)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle('B' . $barisIndex)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle('G' . $barisIndex)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle('I' . $barisIndex)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle('K' . $barisIndex)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-
-            $bg = $row['is_pending'] ? 'FFFEF3C7' : ($idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF');
-            $sheet->getStyle("A{$barisIndex}:{$kolomAkhir}{$barisIndex}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($bg);
-            $sheet->getStyle("A{$barisIndex}:{$kolomAkhir}{$barisIndex}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($barisIndex)->setRowHeight(21);
-
+            $bg = ! empty($row['is_pending']) ? 'FEF3C7' : ($idx % 2 === 1 ? 'F8FAFC' : 'FFFFFF');
+            $this->gayaTabel($sheet, "B{$barisIndex}:{$kolomAkhir}{$barisIndex}", $bg, false, 'CBD5E1');
+            $sheet->getRowDimension($barisIndex)->setRowHeight(20);
             $barisIndex++;
         }
 
-        // Baris Grand Total Realisasi
-        $barisTotal = $barisIndex;
-        $barisAkhirData = $barisTotal - 1;
-        $adaBarisData = $barisAkhirData >= 5;
-
-        $sheet->mergeCells('A' . $barisTotal . ':E' . $barisTotal);
-        $sheet->setCellValue('A' . $barisTotal, 'TOTAL REKAPITULASI REALISASI');
-        $sheet->getStyle('A' . $barisTotal)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-
-        $sheet->setCellValue('F' . $barisTotal, $adaBarisData ? "=SUM(F5:F{$barisAkhirData})" : $totalLuasSpk);
-        $sheet->setCellValue('G' . $barisTotal, 'Ha');
-        $sheet->setCellValue('H' . $barisTotal, '-');
-        $sheet->setCellValue('I' . $barisTotal, '-');
-        $sheet->setCellValue('J' . $barisTotal, $adaBarisData ? "=SUM(J5:J{$barisAkhirData})" : $totalLuasRealisasi);
-        $sheet->setCellValue('K' . $barisTotal, 'Ha');
-
-        if ($tampilkanHarga) {
-            $sheet->setCellValue('L' . $barisTotal, '-');
-            $sheet->setCellValue('M' . $barisTotal, $adaBarisData ? "=SUM(M5:M{$barisAkhirData})" : $totalNilai);
-            $sheet->setCellValue('N' . $barisTotal, 'SELESAI');
-            $sheet->setCellValue('O' . $barisTotal, '-');
-            $sheet->setCellValue('P' . $barisTotal, $adaBarisData ? "=SUM(P5:P{$barisAkhirData})" : $totalNilaiMapping);
-            $sheet->getStyle('M' . $barisTotal)->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle('P' . $barisTotal)->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle('N' . $barisTotal)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle('O' . $barisTotal)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        } else {
-            $sheet->setCellValue('L' . $barisTotal, 'SELESAI');
-            $sheet->getStyle('L' . $barisTotal)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $barisAkhirData = $barisIndex - 1;
+        $adaBarisData = $barisAkhirData >= $barisMulaiData;
+        if ($adaBarisData) {
+            $sheet->mergeCells("B{$barisMulaiData}:C{$barisAkhirData}");
+            $sheet->setCellValue("B{$barisMulaiData}", 'Unit Drone ' . $nomorDrone);
+            $sheet->getStyle("B{$barisMulaiData}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+            $sheet->getStyle("B{$barisMulaiData}")->getFont()->setBold(true);
         }
 
-        $sheet->getStyle('F' . $barisTotal)->getNumberFormat()->setFormatCode('#,##0.00');
-        $sheet->getStyle('J' . $barisTotal)->getNumberFormat()->setFormatCode('#,##0.00');
-        $sheet->getStyle('G' . $barisTotal)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle('H' . $barisTotal)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle('I' . $barisTotal)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle('K' . $barisTotal)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-
-        $rangeTotal = 'A' . $barisTotal . ':' . $kolomAkhir . $barisTotal;
-        $sheet->getStyle($rangeTotal)->getFont()->setBold(true);
-        $sheet->getStyle($rangeTotal)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE2E8F0');
-        $sheet->getStyle($rangeTotal)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('94A3B8'));
-        $sheet->getRowDimension($barisTotal)->setRowHeight(24);
+        // Baris *GRANDTOTAL (#FFFF00 yellow bold)
+        $barisTotal = $adaBarisData ? ($barisAkhirData + 2) : 13;
+        $sheet->mergeCells("B{$barisTotal}:E{$barisTotal}");
+        $sheet->setCellValue("B{$barisTotal}", '*GRANDTOTAL');
+        $sheet->setCellValue("F{$barisTotal}", $adaBarisData ? "=SUM(F{$barisMulaiData}:F{$barisAkhirData})" : $totalLuasSpk);
+        $sheet->setCellValue("H{$barisTotal}", $adaBarisData ? "=SUM(H{$barisMulaiData}:H{$barisAkhirData})" : $totalLuasRealisasi);
+        $sheet->setCellValue("I{$barisTotal}", 'Ha');
+        $sheet->setCellValue("N{$barisTotal}", $adaBarisData ? "=SUM(N{$barisMulaiData}:N{$barisAkhirData})" : 0);
 
         if ($tampilkanHarga) {
-            $barisAdm = $barisTotal + 2;
-            $sheet->mergeCells('I' . $barisAdm . ':L' . $barisAdm);
-            $sheet->setCellValue('I' . $barisAdm, 'Biaya Administrasi Perusahaan (ADM ' . round($persenAdm) . '%):');
-            $sheet->setCellValue('M' . $barisAdm, "=-'Rekap Profit & Bon'!B7");
-            $sheet->getStyle('I' . $barisAdm . ':M' . $barisAdm)->getFont()->setBold(true);
-            $sheet->getStyle('M' . $barisAdm)->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle('I' . $barisAdm . ':M' . $barisAdm)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($barisAdm)->setRowHeight(21);
+            $sheet->setCellValue("L{$barisTotal}", '=');
+            $sheet->setCellValue("M{$barisTotal}", $adaBarisData ? "=SUM(M{$barisMulaiData}:M{$barisAkhirData})" : $totalNilai);
+            $sheet->setCellValue("P{$barisTotal}", $adaBarisData ? "=SUM(P{$barisMulaiData}:P{$barisAkhirData})" : $totalNilaiMapping);
+            $sheet->getStyle("M{$barisTotal}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getStyle("P{$barisTotal}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getStyle("L{$barisTotal}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        }
 
-            $barisInv = $barisAdm + 1;
-            $sheet->mergeCells('I' . $barisInv . ':L' . $barisInv);
-            $sheet->setCellValue('I' . $barisInv, 'Bagi Hasil Investor Modal (' . round($persenInvestor) . '%):');
-            $sheet->setCellValue('M' . $barisInv, "=-'Rekap Profit & Bon'!B8");
-            $sheet->getStyle('I' . $barisInv . ':M' . $barisInv)->getFont()->setBold(true);
-            $sheet->getStyle('M' . $barisInv)->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle('I' . $barisInv . ':M' . $barisInv)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($barisInv)->setRowHeight(21);
+        $sheet->getStyle("F{$barisTotal}")->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle("H{$barisTotal}")->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle("N{$barisTotal}")->getNumberFormat()->setFormatCode('#,##0.00');
+        $this->gayaTabel($sheet, "B{$barisTotal}:{$kolomAkhir}{$barisTotal}", 'FFFF00', true, '64748B');
+        $sheet->getRowDimension($barisTotal)->setRowHeight(23);
 
-            $barisBersih = $barisInv + 1;
-            $labelBersihReal = 'Sisa Bersih Operasional Unit (' . round($persenBersihUnit) . '%):';
-            if ($totalNilaiMapping > 0) {
-                $labelBersihReal = 'Sisa Bersih Unit (' . round($persenBersihUnit) . '%) + Jasa Mapping (Rp ' . number_format($totalNilaiMapping, 0, ',', '.') . '):';
-            }
-            $sheet->mergeCells('I' . $barisBersih . ':L' . $barisBersih);
-            $sheet->setCellValue('I' . $barisBersih, $labelBersihReal);
-            $sheet->setCellValue('M' . $barisBersih, "='Rekap Profit & Bon'!B9");
-            $sheet->getStyle('I' . $barisBersih . ':M' . $barisBersih)->getFont()->setBold(true)->setColor(new Color('065F46'));
-            $sheet->getStyle('M' . $barisBersih)->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle('I' . $barisBersih . ':M' . $barisBersih)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFD1FAE5');
-            $sheet->getStyle('I' . $barisBersih . ':M' . $barisBersih)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('059669'));
-            $sheet->getRowDimension($barisBersih)->setRowHeight(22);
+        $rSpray = $barisTotal + 5;
+        $rSpread = $barisTotal + 6;
+        $rUmum = $barisTotal + 7;
+        if ($tampilkanHarga) {
+            // Blok LUASAN DRONE & BASIS PREMI KRU (sesuai LAMPIRAN klasik)
+            $rLuasHdr = $barisTotal + 3;
+            $sheet->mergeCells("B{$rLuasHdr}:G{$rLuasHdr}");
+            $sheet->setCellValue("B{$rLuasHdr}", 'LUASAN DRONE ' . $nomorDrone . ' (BASIS PREMI KRU)');
+            $colPremiRef = ($tim?->basis_premi_kru === Tim::BASIS_PREMI_SPK && $totalLuasSpk > 0) ? 'F' : 'H';
+            $sheet->setCellValue("H{$rLuasHdr}", "={$colPremiRef}{$barisTotal}");
+            $sheet->setCellValue("I{$rLuasHdr}", 'Ha');
+            $sheet->setCellValue("M{$rLuasHdr}", "=M{$barisTotal}");
+            $sheet->getStyle("H{$rLuasHdr}")->getNumberFormat()->setFormatCode('#,##0.00');
+            $sheet->getStyle("M{$rLuasHdr}")->getNumberFormat()->setFormatCode('#,##0');
+            $this->gayaTabel($sheet, "B{$rLuasHdr}:{$kolomAkhir}{$rLuasHdr}", 'FFFF00', true, '64748B');
 
-            // Ringkasan Basis Premi Kru di sisi kiri (A..E) agar Slip Gaji menarik langsung dari Lampiran Realisasi
-            $colPremiRef = ($tim?->basis_premi_kru === Tim::BASIS_PREMI_SPK && $totalLuasSpk > 0) ? 'F' : 'J';
-            $premiSummaryRows = [
-                [$barisAdm, 'Basis Premi Spraying (Ha):', $adaBarisData ? "=SUMIF(O5:O{$barisAkhirData},\"spraying\",{$colPremiRef}5:{$colPremiRef}{$barisAkhirData})" : 0],
-                [$barisInv, 'Basis Premi Spreading (Ha):', $adaBarisData ? "=SUMIF(O5:O{$barisAkhirData},\"spreading\",{$colPremiRef}5:{$colPremiRef}{$barisAkhirData})" : 0],
-                [$barisBersih, 'Basis Premi Umum (Ha):', $adaBarisData ? "=SUMIF(O5:O{$barisAkhirData},\"umum\",{$colPremiRef}5:{$colPremiRef}{$barisAkhirData})" : 0],
+            $premiRows = [
+                [$rSpray, 'SPRAYING', $adaBarisData ? "=SUMIF(\$Q\${$barisMulaiData}:\$Q\${$barisAkhirData},\"spraying\",{$colPremiRef}{$barisMulaiData}:{$colPremiRef}{$barisAkhirData})" : 0],
+                [$rSpread, 'SPREADING', $adaBarisData ? "=SUMIF(\$Q\${$barisMulaiData}:\$Q\${$barisAkhirData},\"spreading\",{$colPremiRef}{$barisMulaiData}:{$colPremiRef}{$barisAkhirData})" : 0],
+                [$rUmum, 'PEKERJAAN LAIN / UMUM', $adaBarisData ? "=SUMIF(\$Q\${$barisMulaiData}:\$Q\${$barisAkhirData},\"umum\",{$colPremiRef}{$barisMulaiData}:{$colPremiRef}{$barisAkhirData})" : 0],
             ];
-            foreach ($premiSummaryRows as [$rSum, $lblSum, $valSum]) {
-                $sheet->mergeCells("A{$rSum}:D{$rSum}");
-                $sheet->setCellValue("A{$rSum}", $lblSum);
-                $sheet->setCellValue("E{$rSum}", $valSum);
-                $sheet->getStyle("E{$rSum}")->getNumberFormat()->setFormatCode('#,##0.00');
-                $sheet->getStyle("A{$rSum}:E{$rSum}")->getFont()->setBold(true);
-                $sheet->getStyle("A{$rSum}:E{$rSum}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
+            foreach ($premiRows as [$rPrm, $lblPrm, $valPrm]) {
+                $sheet->setCellValue("B{$rPrm}", $lblPrm);
+                $sheet->setCellValue("C{$rPrm}", ':');
+                $sheet->setCellValue("H{$rPrm}", $valPrm);
+                $sheet->setCellValue("I{$rPrm}", 'Ha');
+                $sheet->getStyle("H{$rPrm}")->getNumberFormat()->setFormatCode('#,##0.00');
+                $this->gayaTabel($sheet, "B{$rPrm}:I{$rPrm}", null, false, 'E2E8F0');
             }
+
+            $rNote = $rUmum + 2;
+            $sheet->setCellValue("B{$rNote}", 'NOTE :');
+            $sheet->getStyle("B{$rNote}")->getFont()->setBold(true);
+            $namaOwner = trim((string) ($tim?->drone?->nama_pemilik ?? '')) ?: 'REDI PRABOWO';
+            $this->gayaBlokTtd($sheet, $rNote + 2, 'B', 'L', $namaOwner, 'Admin / Owner', 'Tiara', 'Drone Bertuah');
         }
 
-        // Lebar kolom terukur proporsional
-        $sheet->getColumnDimension('A')->setWidth(13);
-        $sheet->getColumnDimension('B')->setWidth(20);
-        $sheet->getColumnDimension('C')->setWidth(18);
-        $sheet->getColumnDimension('D')->setWidth(16);
-        $sheet->getColumnDimension('E')->setWidth(16);
-        $sheet->getColumnDimension('F')->setWidth(14);
-        $sheet->getColumnDimension('G')->setWidth(6);
-        $sheet->getColumnDimension('H')->setWidth(22);
-        $sheet->getColumnDimension('I')->setWidth(14);
-        $sheet->getColumnDimension('J')->setWidth(14);
-        $sheet->getColumnDimension('K')->setWidth(6);
-        if ($tampilkanHarga) {
-            $sheet->getColumnDimension('L')->setWidth(16);
-            $sheet->getColumnDimension('M')->setWidth(18);
-            $sheet->getColumnDimension('N')->setWidth(16);
-            $sheet->getColumnDimension('O')->setWidth(12);
-            $sheet->getColumnDimension('P')->setWidth(18);
-        } else {
-            $sheet->getColumnDimension('L')->setWidth(16);
+        $widths = ['A' => 4, 'B' => 18, 'C' => 3, 'D' => 12, 'E' => 18, 'F' => 12, 'G' => 14, 'H' => 12, 'I' => 5, 'J' => 22, 'K' => 15, 'L' => 4, 'M' => 18, 'N' => 11, 'O' => 24, 'P' => 18];
+        foreach ($widths as $col => $w) {
+            $sheet->getColumnDimension($col)->setWidth($w);
         }
 
         return [
             'barisTotal' => $barisTotal,
+            'barisMulaiData' => $adaBarisData ? $barisMulaiData : null,
+            'barisAkhirData' => $adaBarisData ? $barisAkhirData : null,
+            'colPremiRef' => $tampilkanHarga ? $colPremiRef : 'H',
             'cellLuasSpk' => "F{$barisTotal}",
-            'cellLuasRealisasi' => "J{$barisTotal}",
+            'cellLuasRealisasi' => "H{$barisTotal}",
             'cellTotalNilai' => "M{$barisTotal}",
             'cellTotalMapping' => "P{$barisTotal}",
-            'cellLuasSpraying' => $tampilkanHarga ? "E{$barisAdm}" : null,
-            'cellLuasSpreading' => $tampilkanHarga ? "E{$barisInv}" : null,
-            'cellLuasUmum' => $tampilkanHarga ? "E{$barisBersih}" : null,
+            'cellLuasSpraying' => $tampilkanHarga ? "H{$rSpray}" : null,
+            'cellLuasSpreading' => $tampilkanHarga ? "H{$rSpread}" : null,
+            'cellLuasUmum' => $tampilkanHarga ? "H{$rUmum}" : null,
         ];
     }
 
     /**
-     * SHEET 6: Slip Gaji & Insentif Kru Operasional Drone (Pilot, Co-Pilot, Helper, Admin).
-     *
-     * @param  array<int, array<string, mixed>>  $daftarSlipKru
+     * SHEET 7: GAJI (Format Slip Gaji Bersebelahan: PENDAPATAN di Kiri, POTONGAN di Kanan dari KASBON!).
      */
-    private function susunSheetSlipGaji(
+    private function susunSheetGaji(
         Worksheet $sheet,
         ?Tim $tim,
         string $periode,
@@ -2164,58 +2212,70 @@ class EksporExcelService
         float $totalGajiTim = 0.0,
         float $totalDefisitGajiKru = 0.0,
         bool $adaKantinKhusus = false,
-        array $coordsRealisasi = [],
-        array $coordsOps = [],
-        array $coordsRansum = [],
-        string $basisPremiKru = Tim::BASIS_PREMI_REALISASI,
-        int $jumlahHelperAktif = 1
+        array $coordsLampiran = [],
+        array $coordsKasbon = []
     ): array {
         $sheet->setShowGridLines(true);
         $sheet->getPageSetup()->setFitToWidth(1)->setFitToHeight(0);
 
-        $sheet->mergeCells('A1:D1');
-        $sheet->setCellValue('A1', 'SLIP GAJI & INSENTIF KRU OPERASIONAL DRONE');
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14)->setColor(new Color('0B2E24'));
-
-        $sheet->mergeCells('A2:D2');
-        $sheet->setCellValue('A2', 'PERIODE: ' . $periode . ' | UNIT: ' . ($tim?->drone?->nomor_drone ?? 'UNIT DRONE'));
-        $sheet->getStyle('A2')->getFont()->setSize(10)->setColor(new Color('5B6C64'))->setBold(true);
-
         $labelBagianRansum = $adaKantinKhusus
-            ? 'BON RANSUM / KANTIN'
-            : ('BON RANSUM (1/' . max(1, $jumlahKruRansum) . ' Bagian)');
-        $r = 4;
+            ? 'Bon Kantin / Ransum'
+            : ('Bon Ransum (1/' . max(1, $jumlahKruRansum) . ' Bagian)');
+
+        $hasPremiRef = ! empty($coordsLampiran['cellLuasSpraying']) && ! empty($coordsLampiran['cellLuasSpreading']) && ! empty($coordsLampiran['cellLuasUmum']);
+        $r = 3;
         $slipCoords = [];
         $bagianTransferRumus = [];
-        $hasPremiRef = ! empty($coordsRealisasi['cellLuasSpraying']) && ! empty($coordsRealisasi['cellLuasSpreading']) && ! empty($coordsRealisasi['cellLuasUmum']);
-        $hasKbRef = ! empty($coordsOps['kbStart']) && ! empty($coordsOps['kbEnd']) && $coordsOps['kbEnd'] >= $coordsOps['kbStart'];
 
         foreach ($daftarSlipKru as $slip) {
-            $judulHeaderSlip = $slip['jabatan'] . ' : ' . strtoupper((string) $slip['nama']);
-            if (! empty($slip['rekening_bank'])) {
-                $judulHeaderSlip .= ' [' . $slip['rekening_bank'] . ']';
+            $sheet->mergeCells("B{$r}:F{$r}");
+            $judulHeader = 'SLIP GAJI — ' . $slip['jabatan'] . (! empty($slip['rekening_bank']) ? ' [' . $slip['rekening_bank'] . ']' : '');
+            $sheet->setCellValue("B{$r}", $judulHeader);
+            $sheet->getStyle("B{$r}")->getFont()->setBold(true)->setSize(12)->setColor(new Color('0B2E24'));
+            $r += 2;
+
+            $premiTotalRef = $hasPremiRef
+                ? "='LAMPIRAN'!{$coordsLampiran['cellLuasSpraying']}+'LAMPIRAN'!{$coordsLampiran['cellLuasSpreading']}+'LAMPIRAN'!{$coordsLampiran['cellLuasUmum']}"
+                : (float) ($slip['premi'] ?? 0);
+
+            if ($hasPremiRef && ! empty($slip['copilot_parsial']) && ! empty($coordsLampiran['barisMulaiData']) && ! empty($coordsLampiran['barisAkhirData'])) {
+                $rM = $coordsLampiran['barisMulaiData'];
+                $rA = $coordsLampiran['barisAkhirData'];
+                $cP = $coordsLampiran['colPremiRef'] ?? 'H';
+                $premiTotalRef = "=SUMIF('LAMPIRAN'!\$R\${$rM}:\$R\${$rA},\"<>-\",'LAMPIRAN'!{$cP}{$rM}:{$cP}{$rA})";
             }
-            $sheet->mergeCells("A{$r}:D{$r}");
-            $sheet->setCellValue("A{$r}", $judulHeaderSlip);
-            $sheet->getStyle("A{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-            $sheet->getStyle("A{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($slip['is_admin'] ? 'FF1E3A8A' : 'FF0F3D2F');
-            $sheet->getRowDimension($r)->setRowHeight(24);
-            $r++;
 
-            $rIncomeStart = $r;
-            $rIncomeEnd = $r - 1;
-            $rKotorRow = null;
-            $rDedStart = null;
-            $rDedEnd = null;
-            $rPotRow = null;
-            $rBersihRow = null;
+            $this->isiInfoHeaderKlasik($sheet, 'B', 'C', 'D', [
+                ['Nama', strtoupper((string) $slip['nama']), true],
+                ['Status', $slip['jabatan'], true],
+                ['Bulan', strtoupper($periode), true],
+            ], $r);
+            $rPremiInfo = $r + 3;
+            $sheet->setCellValue("B{$rPremiInfo}", 'Premi');
+            $sheet->setCellValue("C{$rPremiInfo}", ':');
+            $sheet->setCellValue("D{$rPremiInfo}", $hasPremiRef ? $premiTotalRef : 0);
+            $sheet->setCellValue("E{$rPremiInfo}", 'Ha');
+            $sheet->getStyle("B{$rPremiInfo}:E{$rPremiInfo}")->getFont()->setBold(true);
+            $sheet->getStyle("D{$rPremiInfo}")->getNumberFormat()->setFormatCode('#,##0.00');
 
-            $items = [];
+            $rHeader = $rPremiInfo + 2;
+            $sheet->mergeCells("B{$rHeader}:C{$rHeader}");
+            $sheet->setCellValue("B{$rHeader}", 'PENDAPATAN');
+            $sheet->setCellValue("D{$rHeader}", 'JUMLAH (Rp)');
+            $sheet->setCellValue("E{$rHeader}", 'POTONGAN');
+            $sheet->setCellValue("F{$rHeader}", 'JUMLAH (Rp)');
+            $this->gayaTabel($sheet, "B{$rHeader}:F{$rHeader}", 'E2F0D9', true, '94A3B8');
+            $sheet->getStyle("D{$rHeader}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle("F{$rHeader}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getRowDimension($rHeader)->setRowHeight(22);
+
+            // Daftar baris kiri (PENDAPATAN)
+            $pendapatanRows = [];
             if (! empty($slip['pokok_label'])) {
-                $items[] = [$slip['pokok_label'], $slip['pokok'], 'income'];
+                $pendapatanRows[] = [$slip['pokok_label'], $slip['pokok']];
             }
             if (! empty($slip['makan_label'])) {
-                $items[] = [$slip['makan_label'], $slip['makan'], 'income'];
+                $pendapatanRows[] = [$slip['makan_label'], $slip['makan']];
             }
             foreach ($slip['premi_items'] ?? [['label' => $slip['premi_label'], 'nominal' => $slip['premi']]] as $pItem) {
                 $valPremi = $pItem['nominal'];
@@ -2223,146 +2283,117 @@ class EksporExcelService
                     $fKey = $pItem['formula_key'] ?? '';
                     $tarifItem = (float) ($pItem['tarif'] ?? 0);
                     if ($fKey === 'spraying') {
-                        $valPremi = "='Lampiran Realisasi'!{$coordsRealisasi['cellLuasSpraying']}*{$tarifItem}";
+                        $valPremi = "='LAMPIRAN'!{$coordsLampiran['cellLuasSpraying']}*{$tarifItem}";
                     } elseif ($fKey === 'spreading') {
-                        $valPremi = "='Lampiran Realisasi'!{$coordsRealisasi['cellLuasSpreading']}*{$tarifItem}";
+                        $valPremi = "='LAMPIRAN'!{$coordsLampiran['cellLuasSpreading']}*{$tarifItem}";
                     } elseif ($fKey === 'umum') {
-                        $valPremi = "='Lampiran Realisasi'!{$coordsRealisasi['cellLuasUmum']}*{$tarifItem}";
+                        $valPremi = "='LAMPIRAN'!{$coordsLampiran['cellLuasUmum']}*{$tarifItem}";
                     } elseif ($fKey === 'total_premi') {
-                        $valPremi = "=('Lampiran Realisasi'!{$coordsRealisasi['cellLuasSpraying']}+'Lampiran Realisasi'!{$coordsRealisasi['cellLuasSpreading']}+'Lampiran Realisasi'!{$coordsRealisasi['cellLuasUmum']})*{$tarifItem}";
+                        $valPremi = "=D{$rPremiInfo}*{$tarifItem}";
                     } elseif ($fKey === 'bonus_capaian') {
                         $tHa = (float) ($pItem['target_bonus_ha'] ?? 400);
                         $bNom = (float) ($pItem['bonus_nominal'] ?? 0);
-                        $valPremi = "=IF(('Lampiran Realisasi'!{$coordsRealisasi['cellLuasSpraying']}+'Lampiran Realisasi'!{$coordsRealisasi['cellLuasSpreading']}+'Lampiran Realisasi'!{$coordsRealisasi['cellLuasUmum']})>{$tHa},{$bNom},0)";
+                        $valPremi = "=IF(D{$rPremiInfo}>{$tHa},{$bNom},0)";
                     }
                 }
-                $items[] = [$pItem['label'], $valPremi, 'income'];
+                $pendapatanRows[] = [$pItem['label'], $valPremi];
             }
-            $items[] = ['Subtotal Pendapatan Kotor', $slip['pendapatan_kotor'], 'kotor'];
 
-            $valKasbonSlip = -$slip['kasbon'];
-            if (! $slip['is_admin'] && $hasKbRef) {
-                $isHelperRow = str_starts_with((string) ($slip['jabatan'] ?? ''), 'HELPER');
-                $sharedPartKb = ($isHelperRow && $jumlahHelperAktif > 1)
-                    ? "-(SUMIF('Rincian Operasional'!\$I\${$coordsOps['kbStart']}:\$I\${$coordsOps['kbEnd']},\"KASBON_CASH|__SHARED_HELPER__\",'Rincian Operasional'!\$E\${$coordsOps['kbStart']}:\$E\${$coordsOps['kbEnd']})/{$jumlahHelperAktif})"
-                    : '';
-                $valKasbonSlip = "=-SUMIF('Rincian Operasional'!\$I\${$coordsOps['kbStart']}:\$I\${$coordsOps['kbEnd']},\"KASBON_CASH|{$slip['nama']}\",'Rincian Operasional'!\$E\${$coordsOps['kbStart']}:\$E\${$coordsOps['kbEnd']})";
-                if ($sharedPartKb !== '') {
-                    $valKasbonSlip .= $sharedPartKb;
-                }
-            }
-            $items[] = [$slip['is_admin'] ? 'Potongan Kasbon / Bon Cash' : 'Bon Dana Cash (Kasbon)', $valKasbonSlip, 'ded'];
-
+            // Daftar baris kanan (POTONGAN -> merujuk langsung ke KASBON!)
+            $potonganRows = [];
+            $cellKbCash = $coordsKasbon['kasbonCells'][$slip['nama']] ?? null;
+            $potonganRows[] = [
+                $slip['is_admin'] ? 'Potongan Kasbon / Bon Cash' : 'Bon Dana Cash',
+                $cellKbCash ? "='KASBON'!{$cellKbCash}" : (float) $slip['kasbon'],
+            ];
             if (($slip['min_hasil_lalu'] ?? 0) > 0) {
-                $isHelperRow = str_starts_with((string) ($slip['jabatan'] ?? ''), 'HELPER');
-                $valMinHasil = $hasKbRef
-                    ? "=-SUMIF('Rincian Operasional'!\$I\${$coordsOps['kbStart']}:\$I\${$coordsOps['kbEnd']},\"MIN_HASIL|{$slip['nama']}\",'Rincian Operasional'!\$E\${$coordsOps['kbStart']}:\$E\${$coordsOps['kbEnd']})"
-                    : -(float) $slip['min_hasil_lalu'];
-                if ($hasKbRef && $isHelperRow && $jumlahHelperAktif > 1) {
-                    $valMinHasil .= "-(SUMIF('Rincian Operasional'!\$I\${$coordsOps['kbStart']}:\$I\${$coordsOps['kbEnd']},\"MIN_HASIL|__SHARED_HELPER__\",'Rincian Operasional'!\$E\${$coordsOps['kbStart']}:\$E\${$coordsOps['kbEnd']})/{$jumlahHelperAktif})";
-                }
-                $items[] = ['Potongan Min Hasil Bulan Lalu', $valMinHasil, 'ded'];
+                $cellMinHasil = $coordsKasbon['minHasilCells'][$slip['nama']] ?? null;
+                $potonganRows[] = [
+                    'Potongan Min Hasil Bulan Lalu',
+                    $cellMinHasil ? "='KASBON'!{$cellMinHasil}" : (float) $slip['min_hasil_lalu'],
+                ];
             }
             if (! $slip['is_admin'] && $slip['jabatan'] !== 'PENGURUS KETEK') {
-                $cellPotRansumKru = $coordsRansum['kruPotonganCells'][$slip['nama']] ?? null;
-                $valRansumSlip = $cellPotRansumKru
-                    ? "=-'Ransum & Kantin'!{$cellPotRansumKru}"
-                    : -$slip['ransum'];
-                $items[] = [$labelBagianRansum, $valRansumSlip, 'ded'];
-            }
-            $items[] = ['Total Potongan', -$slip['total_potongan'], 'potongan'];
-            $items[] = ['Gaji Bersih Diterima', $slip['gaji_bersih'], 'bersih'];
-
-            foreach ($items as $it) {
-                $nilaiSel = $it[1];
-                if ($it[2] === 'income') {
-                    $rIncomeEnd = $r;
-                } elseif ($it[2] === 'kotor') {
-                    $rKotorRow = $r;
-                    $nilaiSel = $rIncomeEnd >= $rIncomeStart ? "=SUM(B{$rIncomeStart}:B{$rIncomeEnd})" : 0;
-                } elseif ($it[2] === 'ded') {
-                    if ($rDedStart === null) {
-                        $rDedStart = $r;
-                    }
-                    $rDedEnd = $r;
-                } elseif ($it[2] === 'potongan') {
-                    $rPotRow = $r;
-                    $nilaiSel = ($rDedStart !== null && $rDedEnd >= $rDedStart) ? "=SUM(B{$rDedStart}:B{$rDedEnd})" : 0;
-                } elseif ($it[2] === 'bersih') {
-                    $rBersihRow = $r;
-                    $nilaiSel = "=B{$rKotorRow}+B{$rPotRow}";
-                }
-
-                $sheet->setCellValue("A{$r}", $it[0]);
-                $sheet->setCellValue("B{$r}", $nilaiSel);
-                $sheet->setCellValue("C{$r}", 'Rp');
-
-                $catatan = '';
-                if ($it[2] === 'bersih') {
-                    $catatan = $it[1] < 0 ? 'Defisit / Piutang (Transfer Rp 0)' : 'Gaji Masuk Rekening';
-                } elseif ($it[2] === 'potongan') {
-                    $catatan = 'Potongan Pinjaman';
-                }
-                $sheet->setCellValue("D{$r}", $catatan);
-
-                $sheet->getStyle("B{$r}")->getNumberFormat()->setFormatCode('#,##0');
-                $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-
-                if ($it[2] === 'kotor') {
-                    $sheet->getStyle("A{$r}:D{$r}")->getFont()->setBold(true);
-                    $sheet->getStyle("A{$r}:D{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFF1F5F9');
-                } elseif ($it[2] === 'potongan') {
-                    $sheet->getStyle("A{$r}:D{$r}")->getFont()->setBold(true)->setColor(new Color('991B1B'));
-                    $sheet->getStyle("A{$r}:D{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFFEE2E2');
-                } elseif ($it[2] === 'bersih') {
-                    $warnaTeks = $it[1] < 0 ? '991B1B' : '065F46';
-                    $warnaBg = $it[1] < 0 ? 'FFFEE2E2' : 'FFD1FAE5';
-                    $sheet->getStyle("A{$r}:D{$r}")->getFont()->setBold(true)->setColor(new Color($warnaTeks));
-                    $sheet->getStyle("A{$r}:D{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($warnaBg);
-                }
-
-                $sheet->getStyle("A{$r}:D{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-                $sheet->getRowDimension($r)->setRowHeight(21);
-                $r++;
-            }
-
-            if ($rBersihRow !== null) {
-                $slipCoords[] = [
-                    'jabatan' => $slip['jabatan'],
-                    'nama' => $slip['nama'],
-                    'rekening_bank' => $slip['rekening_bank'] ?? null,
-                    'is_admin' => $slip['is_admin'],
-                    'gaji_bersih' => $slip['gaji_bersih'],
-                    'cellGajiBersih' => "B{$rBersihRow}",
+                $cellRansumKru = $coordsKasbon['ransumKruCells'][$slip['nama']] ?? null;
+                $potonganRows[] = [
+                    $labelBagianRansum,
+                    $cellRansumKru ? "='KASBON'!{$cellRansumKru}" : (float) $slip['ransum'],
                 ];
-                $bagianTransferRumus[] = "MAX(0,B{$rBersihRow})";
             }
-            $r++;
+
+            $jumlahBarisIsi = max(count($pendapatanRows), count($potonganRows), 1);
+            $rStart = $rHeader + 1;
+            $rEnd = $rStart + $jumlahBarisIsi - 1;
+            for ($i = 0; $i < $jumlahBarisIsi; $i++) {
+                $cur = $rStart + $i;
+                $sheet->mergeCells("B{$cur}:C{$cur}");
+                if (isset($pendapatanRows[$i])) {
+                    $sheet->setCellValue("B{$cur}", $pendapatanRows[$i][0]);
+                    $sheet->setCellValue("D{$cur}", $pendapatanRows[$i][1]);
+                    $sheet->getStyle("D{$cur}")->getNumberFormat()->setFormatCode('#,##0');
+                }
+                if (isset($potonganRows[$i])) {
+                    $sheet->setCellValue("E{$cur}", $potonganRows[$i][0]);
+                    $sheet->setCellValue("F{$cur}", $potonganRows[$i][1]);
+                    $sheet->getStyle("F{$cur}")->getNumberFormat()->setFormatCode('#,##0');
+                }
+                $this->gayaTabel($sheet, "B{$cur}:F{$cur}", $i % 2 === 1 ? 'F8FAFC' : 'FFFFFF', false, 'CBD5E1');
+                $sheet->getRowDimension($cur)->setRowHeight(20);
+            }
+
+            $rKotor = $rEnd + 1;
+            $sheet->mergeCells("B{$rKotor}:C{$rKotor}");
+            $sheet->setCellValue("B{$rKotor}", 'Gaji Kotor');
+            $sheet->setCellValue("D{$rKotor}", "=SUM(D{$rStart}:D{$rEnd})");
+            $sheet->setCellValue("E{$rKotor}", 'Total Potongan');
+            $sheet->setCellValue("F{$rKotor}", "=SUM(F{$rStart}:F{$rEnd})");
+            $this->gayaTabel($sheet, "B{$rKotor}:F{$rKotor}", 'F1F5F9', true, '94A3B8');
+            $sheet->getStyle("D{$rKotor}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getStyle("F{$rKotor}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getRowDimension($rKotor)->setRowHeight(21);
+
+            $rBersih = $rKotor + 1;
+            $sheet->mergeCells("B{$rBersih}:E{$rBersih}");
+            $isDefisit = $slip['gaji_bersih'] < 0;
+            $sheet->setCellValue("B{$rBersih}", $isDefisit ? 'Gaji Bersih (Defisit / Piutang — Transfer Rp 0)' : 'Gaji Bersih');
+            $sheet->setCellValue("F{$rBersih}", "=D{$rKotor}-F{$rKotor}");
+            $this->gayaTabel($sheet, "B{$rBersih}:F{$rBersih}", $isDefisit ? 'FEE2E2' : 'A9D18E', true, '64748B');
+            $sheet->getStyle("F{$rBersih}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getRowDimension($rBersih)->setRowHeight(22);
+
+            $slipCoords[] = [
+                'jabatan' => $slip['jabatan'],
+                'nama' => $slip['nama'],
+                'rekening_bank' => $slip['rekening_bank'] ?? null,
+                'is_admin' => $slip['is_admin'],
+                'gaji_bersih' => $slip['gaji_bersih'],
+                'cellGajiBersih' => "F{$rBersih}",
+            ];
+            $bagianTransferRumus[] = "MAX(0,F{$rBersih})";
+            $r = $rBersih + 3;
         }
 
-        // Grand Total Dana Gaji Ditransfer (Rumus MAX(0, ...) dari tiap slip bersih)
         $rGrandTotal = $r;
-        $sheet->mergeCells("A{$r}:C{$r}");
-        $labelTotalGaji = 'TOTAL DANA GAJI & PREMI DIBAYARKAN (TRANSFER KANTOR)';
+        $sheet->mergeCells("B{$r}:E{$r}");
+        $labelTotalGaji = 'TOTAL GAJI TIM DIBAYARKAN (TRANSFER KANTOR)';
         if ($totalDefisitGajiKru > 0) {
             $labelTotalGaji .= ' · Defisit/Piutang Kru: Rp ' . number_format($totalDefisitGajiKru, 0, ',', '.');
         }
-        $sheet->setCellValue("A{$r}", $labelTotalGaji);
-        $sheet->setCellValue("D{$r}", $bagianTransferRumus !== [] ? '=' . implode('+', $bagianTransferRumus) : $totalGajiTim);
-        $sheet->getStyle("D{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:D{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('064E3B'));
-        $sheet->getStyle("A{$r}:D{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFECFDF5');
-        $sheet->getStyle("A{$r}:D{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('059669'));
-        $sheet->getRowDimension($r)->setRowHeight(26);
+        $sheet->setCellValue("B{$r}", $labelTotalGaji);
+        $sheet->setCellValue("F{$r}", $bagianTransferRumus !== [] ? '=' . implode('+', $bagianTransferRumus) : $totalGajiTim);
+        $this->gayaTabel($sheet, "B{$r}:F{$r}", 'C5E0B4', true, '059669');
+        $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getRowDimension($r)->setRowHeight(25);
 
-        // Lebar kolom terukur
-        $sheet->getColumnDimension('A')->setWidth(48);
-        $sheet->getColumnDimension('B')->setWidth(20);
-        $sheet->getColumnDimension('C')->setWidth(8);
-        $sheet->getColumnDimension('D')->setWidth(32);
+        $sheet->getColumnDimension('A')->setWidth(5);
+        $sheet->getColumnDimension('B')->setWidth(36);
+        $sheet->getColumnDimension('C')->setWidth(3);
+        $sheet->getColumnDimension('D')->setWidth(22);
+        $sheet->getColumnDimension('E')->setWidth(28);
+        $sheet->getColumnDimension('F')->setWidth(22);
 
         return [
-            'cellTotalGajiTim' => "D{$rGrandTotal}",
+            'cellTotalGajiTim' => "F{$rGrandTotal}",
             'slips' => $slipCoords,
         ];
     }
@@ -2374,7 +2405,10 @@ class EksporExcelService
      * @param  \Illuminate\Support\Collection<int, KasbonPersonil>  $kasbon
      * @param  \Illuminate\Support\Collection<int, TransaksiBbm>  $bbm
      */
-    private function susunSheetRincianOperasional(
+    /**
+     * SHEET 5: OPS (Format Rincian Operasional + BBM Terverifikasi, Sparepart, Dana Kasbon, & Rental/Biaya Lain).
+     */
+    private function susunSheetOps(
         Worksheet $sheet,
         ?Tim $tim,
         string $periode,
@@ -2387,242 +2421,148 @@ class EksporExcelService
         $sheet->getPageSetup()->setOrientation(PageSetup::ORIENTATION_LANDSCAPE);
         $sheet->getPageSetup()->setFitToWidth(1)->setFitToHeight(0);
 
-        $sheet->mergeCells('A1:H1');
-        $sheet->setCellValue('A1', 'RINCIAN PENGELUARAN KAS OPERASIONAL & BON UNIT');
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13)->setColor(new Color('0B2E24'));
+        $nomorDrone = $tim?->drone?->nomor_drone ?? 'UNIT';
+        $bulanTeks = strtoupper(explode(' ', trim($periode))[0] ?: $periode);
+        $sheet->getColumnDimension('H')->setVisible(false);
 
-        // TABEL 1: Operasional Lapangan
-        $sheet->mergeCells('A3:H3');
-        $sheet->setCellValue('A3', '1. OPERASIONAL LAPANGAN (SOLAR BBM, BELANJA LOGISTIK, ANTAR DRONE)');
-        $sheet->getStyle('A3')->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle('A3')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF0F3D2F');
-        $sheet->getRowDimension(3)->setRowHeight(24);
+        // --- TABEL 1: RINCIAN OPERASIONAL (+ BBM Terverifikasi) ---
+        $sheet->mergeCells('C1:F2');
+        $sheet->setCellValue('C1', 'RINCIAN OPERASIONAL ' . $nomorDrone . ' — ' . strtoupper($periode));
+        $sheet->getStyle('C1')->getFont()->setBold(true)->setSize(12)->setColor(new Color('0B2E24'));
 
-        $headers = ['A4' => 'NO', 'B4' => 'TANGGAL', 'C4' => 'KATEGORI', 'D4' => 'RINCIAN / KETERANGAN', 'E4' => 'JUMLAH (Rp)', 'F4' => 'YTD (Rp)', 'G4' => 'ALL YTD (Rp)', 'H4' => 'NO. BUKTI'];
-        foreach ($headers as $cell => $t) {
-            $sheet->setCellValue($cell, $t);
+        foreach (['B4' => 'BULAN', 'C4' => 'TGL', 'D4' => 'KETERANGAN', 'E4' => 'JUMLAH', 'F4' => 'YTD', 'G4' => 'ALL YTD'] as $c => $t) {
+            $sheet->setCellValue($c, $t);
         }
-        $sheet->getStyle('A4:H4')->getFont()->setBold(true);
-        $sheet->getStyle('A4:H4')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE2E8F0');
-        $sheet->getStyle('A4:H4')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $this->gayaTabel($sheet, 'B4:G4', 'C5E0B4', true, '64748B');
+        $sheet->getStyle('B4:G4')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         $sheet->getRowDimension(4)->setRowHeight(24);
 
         $ops = $pengeluaran->where('kategori_biaya', PengeluaranOperasionalUnit::OPERASIONAL_LAPANGAN);
-
         $opsStart = 5;
         $r = 5;
-        $no = 1;
-
         foreach ($ops as $p) {
-            $nom = (float) $p->nominal;
             $ytdFormula = $r === $opsStart ? "=E{$r}" : "=F" . ($r - 1) . "+E{$r}";
-            $sheet->setCellValue("A{$r}", $no++);
-            $sheet->setCellValue("B{$r}", $p->tanggal_transaksi ? $p->tanggal_transaksi->format('d/m/Y') : '-');
-            $sheet->setCellValue("C{$r}", ucwords(str_replace('_', ' ', $p->kategori_biaya)));
-            $sheet->setCellValue("D{$r}", $p->keterangan);
-            $sheet->setCellValue("E{$r}", $nom);
+            $sheet->setCellValue("B{$r}", $r === $opsStart ? $bulanTeks : '');
+            $sheet->setCellValue("C{$r}", $p->tanggal_transaksi ? $p->tanggal_transaksi->format('d/m/Y') : '-');
+            $sheet->setCellValue("D{$r}", $p->keterangan . ($p->nomor_bukti_pi ? " [{$p->nomor_bukti_pi}]" : ''));
+            $sheet->setCellValue("E{$r}", (float) $p->nominal);
             $sheet->setCellValue("F{$r}", $ytdFormula);
-            $sheet->setCellValue("G{$r}", $ytdFormula);
-            $sheet->setCellValue("H{$r}", $p->nomor_bukti_pi ?? '-');
-
-            $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("B{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("H{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("E{$r}:G{$r}")->getNumberFormat()->setFormatCode('#,##0');
-
-            $bg = $no % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
-            $sheet->getStyle("A{$r}:H{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($bg);
-            $sheet->getStyle("A{$r}:H{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(21);
+            $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("E{$r}:F{$r}")->getNumberFormat()->setFormatCode('#,##0');
+            $this->gayaTabel($sheet, "B{$r}:G{$r}", $r % 2 === 0 ? 'F8FAFC' : 'FFFFFF', false, 'CBD5E1');
+            $sheet->getRowDimension($r)->setRowHeight(20);
             $r++;
         }
-
-        // Gabungkan pembelian BBM terverifikasi agar cocok dengan total operasional di Rekap Profit & BAP
         foreach ($bbm as $b) {
-            $nomBbm = (float) $b->total_biaya;
             $ytdFormula = $r === $opsStart ? "=E{$r}" : "=F" . ($r - 1) . "+E{$r}";
-            $sheet->setCellValue("A{$r}", $no++);
-            $sheet->setCellValue("B{$r}", $b->tanggal_transaksi ? $b->tanggal_transaksi->format('d/m/Y') : '-');
-            $sheet->setCellValue("C{$r}", 'BBM Solar (Terverifikasi)');
-            $sheet->setCellValue("D{$r}", 'Pembelian BBM: ' . ($b->jenisBbm?->nama_bbm ?? 'Solar') . ' (' . number_format((float) $b->jumlah_liter, 2, ',', '.') . ' L)');
-            $sheet->setCellValue("E{$r}", $nomBbm);
+            $sheet->setCellValue("B{$r}", $r === $opsStart ? $bulanTeks : '');
+            $sheet->setCellValue("C{$r}", $b->tanggal_transaksi ? $b->tanggal_transaksi->format('d/m/Y') : '-');
+            $sheet->setCellValue("D{$r}", 'BBM ' . ($b->jenisBbm?->nama_bbm ?? 'Solar') . ' (' . number_format((float) $b->jumlah_liter, 2, ',', '.') . ' L) — Terverifikasi');
+            $sheet->setCellValue("E{$r}", (float) $b->total_biaya);
             $sheet->setCellValue("F{$r}", $ytdFormula);
-            $sheet->setCellValue("G{$r}", $ytdFormula);
-            $sheet->setCellValue("H{$r}", $b->nomor_struk_nota ?? $b->nomor_transaksi);
-
-            $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("B{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("H{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("E{$r}:G{$r}")->getNumberFormat()->setFormatCode('#,##0');
-
-            $bg = $no % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
-            $sheet->getStyle("A{$r}:H{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($bg);
-            $sheet->getStyle("A{$r}:H{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(21);
+            $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("E{$r}:F{$r}")->getNumberFormat()->setFormatCode('#,##0');
+            $this->gayaTabel($sheet, "B{$r}:G{$r}", $r % 2 === 0 ? 'F8FAFC' : 'FFFFFF', false, 'CBD5E1');
+            $sheet->getRowDimension($r)->setRowHeight(20);
             $r++;
         }
-
         $opsEnd = $r - 1;
-        $rOpsSubtotal = $r;
-        $sumOpsFormula = $opsEnd >= $opsStart ? "=SUM(E{$opsStart}:E{$opsEnd})" : 0;
-        $sheet->mergeCells("A{$r}:D{$r}");
-        $sheet->setCellValue("A{$r}", 'SUBTOTAL OPERASIONAL LAPANGAN');
-        $sheet->setCellValue("E{$r}", $sumOpsFormula);
-        $sheet->setCellValue("F{$r}", $opsEnd >= $opsStart ? "=E{$r}" : 0);
-        $sheet->setCellValue("G{$r}", $opsEnd >= $opsStart ? "=E{$r}" : 0);
-        $sheet->getStyle("E{$r}:G{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:H{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:H{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE2E8F0');
-        $sheet->getStyle("A{$r}:H{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('94A3B8'));
-        $sheet->getRowDimension($r)->setRowHeight(23);
+        $rOpsTotal = $r;
+        $sheet->setCellValue("B{$r}", 'TOTAL OPERASIONAL');
+        $sheet->setCellValue("G{$r}", $opsEnd >= $opsStart ? "=SUM(E{$opsStart}:E{$opsEnd})" : 0);
+        $this->gayaTabel($sheet, "B{$r}:G{$r}", 'C5E0B4', true, '64748B');
+        $sheet->getStyle("G{$r}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getRowDimension($r)->setRowHeight(22);
 
-        // TABEL 2: Bon Suku Cadang / Sparepart
+        // --- TABEL 2: RINCIAN SPAREPART ---
         $r += 2;
-        $sheet->mergeCells("A{$r}:H{$r}");
-        $sheet->setCellValue("A{$r}", '2. BON SUKU CADANG / SPAREPART (DENGAN NOMOR PI RESMI)');
-        $sheet->getStyle("A{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle("A{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF0284C7');
-        $sheet->getRowDimension($r)->setRowHeight(24);
-
+        $sheet->mergeCells("C{$r}:F{$r}");
+        $sheet->setCellValue("C{$r}", 'RINCIAN SPAREPART ' . $nomorDrone . ' DRONE');
+        $sheet->getStyle("C{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('0B2E24'));
         $r++;
-        $headersSp = ['A' . $r => 'NO', 'B' . $r => 'TANGGAL', 'C' . $r => 'NOMOR PI / BON', 'D' . $r => 'NAMA SUKU CADANG', 'E' . $r => 'JUMLAH (Rp)', 'F' . $r => 'YTD (Rp)', 'G' . $r => 'ALL YTD (Rp)', 'H' . $r => 'STATUS'];
-        foreach ($headersSp as $cell => $t) {
-            $sheet->setCellValue($cell, $t);
+        foreach (["B{$r}" => 'BULAN', "C{$r}" => 'NO PI', "D{$r}" => 'KETERANGAN', "E{$r}" => 'JUMLAH', "F{$r}" => 'YTD', "G{$r}" => 'ALL YTD'] as $c => $t) {
+            $sheet->setCellValue($c, $t);
         }
-        $sheet->getStyle("A{$r}:H{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:H{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE2E8F0');
-        $sheet->getStyle("A{$r}:H{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $this->gayaTabel($sheet, "B{$r}:G{$r}", 'C5E0B4', true, '64748B');
+        $sheet->getStyle("B{$r}:G{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         $sheet->getRowDimension($r)->setRowHeight(24);
 
-        $sp = $pengeluaran->where('kategori_biaya', PengeluaranOperasionalUnit::SPAREPART);
         $r++;
         $spStart = $r;
-        $noSp = 1;
-
+        $sp = $pengeluaran->where('kategori_biaya', PengeluaranOperasionalUnit::SPAREPART);
         foreach ($sp as $s) {
-            $nomSp = (float) $s->nominal;
             $ytdFormula = $r === $spStart ? "=E{$r}" : "=F" . ($r - 1) . "+E{$r}";
-            $sheet->setCellValue("A{$r}", $noSp++);
-            $sheet->setCellValue("B{$r}", $s->tanggal_transaksi ? $s->tanggal_transaksi->format('d/m/Y') : '-');
+            $sheet->setCellValue("B{$r}", $r === $spStart ? $bulanTeks : '');
             $sheet->setCellValue("C{$r}", $s->nomor_bukti_pi ?? '-');
             $sheet->setCellValue("D{$r}", $s->keterangan);
-            $sheet->setCellValue("E{$r}", $nomSp);
+            $sheet->setCellValue("E{$r}", (float) $s->nominal);
             $sheet->setCellValue("F{$r}", $ytdFormula);
-            $sheet->setCellValue("G{$r}", $ytdFormula);
-            $sheet->setCellValue("H{$r}", 'Terpasang');
-
-            $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("B{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("H{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("E{$r}:G{$r}")->getNumberFormat()->setFormatCode('#,##0');
-
-            $bg = $noSp % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
-            $sheet->getStyle("A{$r}:H{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($bg);
-            $sheet->getStyle("A{$r}:H{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(21);
+            $sheet->getStyle("E{$r}:F{$r}")->getNumberFormat()->setFormatCode('#,##0');
+            $this->gayaTabel($sheet, "B{$r}:G{$r}", $r % 2 === 0 ? 'F8FAFC' : 'FFFFFF', false, 'CBD5E1');
+            $sheet->getRowDimension($r)->setRowHeight(20);
             $r++;
         }
-
         $spEnd = $r - 1;
-        $rSpSubtotal = $r;
-        $sumSpFormula = $spEnd >= $spStart ? "=SUM(E{$spStart}:E{$spEnd})" : 0;
-        $sheet->mergeCells("A{$r}:D{$r}");
-        $sheet->setCellValue("A{$r}", 'SUBTOTAL BON SUKU CADANG (SPAREPART)');
-        $sheet->setCellValue("E{$r}", $sumSpFormula);
-        $sheet->setCellValue("F{$r}", $spEnd >= $spStart ? "=E{$r}" : 0);
-        $sheet->setCellValue("G{$r}", $spEnd >= $spStart ? "=E{$r}" : 0);
-        $sheet->getStyle("E{$r}:G{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:H{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:H{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE0F2FE');
-        $sheet->getStyle("A{$r}:H{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('94A3B8'));
-        $sheet->getRowDimension($r)->setRowHeight(23);
+        $rSpTotal = $r;
+        $sheet->setCellValue("B{$r}", 'TOTAL SPAREPART');
+        $sheet->setCellValue("G{$r}", $spEnd >= $spStart ? "=SUM(E{$spStart}:E{$spEnd})" : 0);
+        $this->gayaTabel($sheet, "B{$r}:G{$r}", 'C5E0B4', true, '64748B');
+        $sheet->getStyle("G{$r}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getRowDimension($r)->setRowHeight(22);
 
-        // TABEL 3: Bon Dana Cash / Kasbon Kru
+        // --- TABEL 3: RINCIAN DANA KASBON ---
         $r += 2;
-        $sheet->mergeCells("A{$r}:H{$r}");
-        $sheet->setCellValue("A{$r}", '3. BON DANA CASH / KASBON KRU LAPANGAN');
-        $sheet->getStyle("A{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle("A{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF1E3A8A');
-        $sheet->getRowDimension($r)->setRowHeight(24);
-
+        $sheet->mergeCells("C{$r}:F{$r}");
+        $sheet->setCellValue("C{$r}", 'RINCIAN DANA KASBON ' . $nomorDrone);
+        $sheet->getStyle("C{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('0B2E24'));
         $r++;
-        $headersKb = ['A' . $r => 'NO', 'B' . $r => 'TANGGAL', 'C' . $r => 'NAMA KRU', 'D' . $r => 'KEPERLUAN KASBON', 'E' . $r => 'JUMLAH (Rp)', 'F' . $r => 'YTD (Rp)', 'G' . $r => 'ALL YTD (Rp)', 'H' . $r => 'STATUS', 'I' . $r => 'KODE SLIP'];
-        foreach ($headersKb as $cell => $t) {
-            $sheet->setCellValue($cell, $t);
+        foreach (["B{$r}" => 'BULAN', "C{$r}" => 'TGL', "D{$r}" => 'KETERANGAN', "E{$r}" => 'JUMLAH', "F{$r}" => 'YTD', "G{$r}" => 'ALL YTD', "H{$r}" => 'KODE SLIP'] as $c => $t) {
+            $sheet->setCellValue($c, $t);
         }
-        $sheet->getStyle("A{$r}:I{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:I{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE2E8F0');
-        $sheet->getStyle("A{$r}:I{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $this->gayaTabel($sheet, "B{$r}:G{$r}", 'C5E0B4', true, '64748B');
+        $sheet->getStyle("B{$r}:G{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         $sheet->getRowDimension($r)->setRowHeight(24);
 
         $r++;
         $kbStart = $r;
-        $noKb = 1;
-
         foreach ($kasbon as $k) {
-            $nomKb = (float) $k->jumlah_kasbon;
-            $ytdFormula = $r === $kbStart ? "=E{$r}" : "=F" . ($r - 1) . "+E{$r}";
             $isMinLalu = ($k->jenis_potongan ?? KasbonPersonil::POTONGAN_KASBON_CASH) === KasbonPersonil::POTONGAN_MIN_HASIL_BULAN_LALU;
-            $statusKb = $isMinLalu
-                ? 'Min Hasil Bulan Lalu'
-                : ($k->status_lunas ? 'Lunas' : 'Dipotong Gaji');
             $ownerSlipNama = $kasbonResolvedOwners[$k->id] ?? $k->nama_personil;
             $kodeSlip = ($isMinLalu ? 'MIN_HASIL|' : 'KASBON_CASH|') . $ownerSlipNama;
-            $sheet->setCellValue("A{$r}", $noKb++);
-            $sheet->setCellValue("B{$r}", $k->tanggal_kasbon ? $k->tanggal_kasbon->format('d/m/Y') : '-');
-            $sheet->setCellValue("C{$r}", $k->nama_personil . ' (' . strtoupper($k->peran_kru) . ')');
-            $sheet->setCellValue("D{$r}", $k->keterangan ?? 'Kasbon Operasional');
-            $sheet->setCellValue("E{$r}", $nomKb);
+            $ytdFormula = $r === $kbStart ? "=E{$r}" : "=F" . ($r - 1) . "+E{$r}";
+
+            $sheet->setCellValue("B{$r}", $r === $kbStart ? $bulanTeks : '');
+            $sheet->setCellValue("C{$r}", $k->tanggal_kasbon ? $k->tanggal_kasbon->format('d/m/Y') : '-');
+            $sheet->setCellValue("D{$r}", $k->nama_personil . ' (' . strtoupper($k->peran_kru) . ') — ' . ($k->keterangan ?? 'Kasbon'));
+            $sheet->setCellValue("E{$r}", (float) $k->jumlah_kasbon);
             $sheet->setCellValue("F{$r}", $ytdFormula);
-            $sheet->setCellValue("G{$r}", $ytdFormula);
-            $sheet->setCellValue("H{$r}", $statusKb);
-            $sheet->setCellValue("I{$r}", $kodeSlip);
-
-            $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("B{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("H{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("E{$r}:G{$r}")->getNumberFormat()->setFormatCode('#,##0');
-
-            $bg = $noKb % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
-            $sheet->getStyle("A{$r}:I{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($bg);
-            $sheet->getStyle("A{$r}:I{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(21);
+            $sheet->setCellValue("H{$r}", $kodeSlip);
+            $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("E{$r}:F{$r}")->getNumberFormat()->setFormatCode('#,##0');
+            $this->gayaTabel($sheet, "B{$r}:G{$r}", $r % 2 === 0 ? 'F8FAFC' : 'FFFFFF', false, 'CBD5E1');
+            $sheet->getRowDimension($r)->setRowHeight(20);
             $r++;
         }
-
         $kbEnd = $r - 1;
-        $rKbSubtotal = $r;
-        $sumKbFormula = $kbEnd >= $kbStart
-            ? "=SUMIF(H{$kbStart}:H{$kbEnd},\"<>Min Hasil Bulan Lalu\",E{$kbStart}:E{$kbEnd})"
-            : 0;
-        $sheet->mergeCells("A{$r}:D{$r}");
-        $sheet->setCellValue("A{$r}", 'SUBTOTAL BON DANA CASH / KASBON KRU');
-        $sheet->setCellValue("E{$r}", $sumKbFormula);
-        $sheet->setCellValue("F{$r}", $kbEnd >= $kbStart ? "=E{$r}" : 0);
-        $sheet->setCellValue("G{$r}", $kbEnd >= $kbStart ? "=E{$r}" : 0);
-        $sheet->getStyle("E{$r}:G{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:H{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:H{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFFEF3C7');
-        $sheet->getStyle("A{$r}:H{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('94A3B8'));
-        $sheet->getRowDimension($r)->setRowHeight(23);
+        $rKbTotal = $r;
+        $sheet->setCellValue("B{$r}", 'TOTAL KASBON');
+        $sheet->setCellValue("G{$r}", $kbEnd >= $kbStart ? "=SUMIF(H{$kbStart}:H{$kbEnd},\"KASBON_CASH*\",E{$kbStart}:E{$kbEnd})" : 0);
+        $this->gayaTabel($sheet, "B{$r}:G{$r}", 'C5E0B4', true, '64748B');
+        $sheet->getStyle("G{$r}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getRowDimension($r)->setRowHeight(22);
 
-        // TABEL 4: Rental Mobil, Rental Ketek, Upah Langsir & Pengeluaran Lain-lain
+        // --- TABEL 4: RENTAL MOBIL, RENTAL KETEK, UPAH LANGSIR & BIAYA KHUSUS ---
         $r += 2;
-        $sheet->mergeCells("A{$r}:H{$r}");
-        $sheet->setCellValue("A{$r}", '4. RENTAL MOBIL, RENTAL KETEK, UPAH LANGSIR & BIAYA LAIN-LAIN');
-        $sheet->getStyle("A{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle("A{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF6D28D9');
-        $sheet->getRowDimension($r)->setRowHeight(24);
-
+        $sheet->mergeCells("C{$r}:F{$r}");
+        $sheet->setCellValue("C{$r}", 'RINCIAN RENTAL, TRANSPORTASI & BIAYA LAINNYA');
+        $sheet->getStyle("C{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('0B2E24'));
         $r++;
-        $headersLain = ['A' . $r => 'NO', 'B' . $r => 'TANGGAL', 'C' . $r => 'KATEGORI', 'D' . $r => 'RINCIAN / KETERANGAN', 'E' . $r => 'JUMLAH (Rp)', 'F' . $r => 'YTD (Rp)', 'G' . $r => 'ALL YTD (Rp)', 'H' . $r => 'NO. BUKTI'];
-        foreach ($headersLain as $cell => $t) {
-            $sheet->setCellValue($cell, $t);
+        foreach (["B{$r}" => 'TANGGAL', "C{$r}" => 'KATEGORI', "D{$r}" => 'KETERANGAN', "E{$r}" => 'JUMLAH', "F{$r}" => 'YTD', "G{$r}" => 'ALL YTD'] as $c => $t) {
+            $sheet->setCellValue($c, $t);
         }
-        $sheet->getStyle("A{$r}:H{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:H{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE2E8F0');
-        $sheet->getStyle("A{$r}:H{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $this->gayaTabel($sheet, "B{$r}:G{$r}", 'C5E0B4', true, '64748B');
+        $sheet->getStyle("B{$r}:G{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         $sheet->getRowDimension($r)->setRowHeight(24);
 
         $lainOps = $pengeluaran->whereIn('kategori_biaya', [
@@ -2636,66 +2576,39 @@ class EksporExcelService
             PengeluaranOperasionalUnit::BON_PRIBADI,
             PengeluaranOperasionalUnit::LAIN_LAIN,
         ]);
-
         $r++;
         $t4Start = $r;
-        $noLain = 1;
-
         foreach ($lainOps as $lItem) {
-            $nomL = (float) $lItem->nominal;
             $ytdFormula = $r === $t4Start ? "=E{$r}" : "=F" . ($r - 1) . "+E{$r}";
             $ketVendor = trim((string) ($lItem->nama_vendor ?? '')) !== '' ? ' [Vendor: ' . $lItem->nama_vendor . ']' : '';
-            $sheet->setCellValue("A{$r}", $noLain++);
             $sheet->setCellValue("B{$r}", $lItem->tanggal_transaksi ? $lItem->tanggal_transaksi->format('d/m/Y') : '-');
             $sheet->setCellValue("C{$r}", ucwords(str_replace('_', ' ', $lItem->kategori_biaya)));
             $sheet->setCellValue("D{$r}", $lItem->keterangan . $ketVendor);
-            $sheet->setCellValue("E{$r}", $nomL);
+            $sheet->setCellValue("E{$r}", (float) $lItem->nominal);
             $sheet->setCellValue("F{$r}", $ytdFormula);
-            $sheet->setCellValue("G{$r}", $ytdFormula);
-            $sheet->setCellValue("H{$r}", $lItem->nomor_bukti_pi ?? '-');
-
-            $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("B{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("H{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("E{$r}:G{$r}")->getNumberFormat()->setFormatCode('#,##0');
-
-            $bg = $noLain % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
-            $sheet->getStyle("A{$r}:H{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($bg);
-            $sheet->getStyle("A{$r}:H{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(21);
+            $sheet->getStyle("B{$r}:C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("E{$r}:F{$r}")->getNumberFormat()->setFormatCode('#,##0');
+            $this->gayaTabel($sheet, "B{$r}:G{$r}", $r % 2 === 0 ? 'F8FAFC' : 'FFFFFF', false, 'CBD5E1');
+            $sheet->getRowDimension($r)->setRowHeight(20);
             $r++;
         }
-
         $t4End = $r - 1;
-        $rT4Subtotal = $r;
-        $sumT4Formula = $t4End >= $t4Start ? "=SUM(E{$t4Start}:E{$t4End})" : 0;
-        $sheet->mergeCells("A{$r}:D{$r}");
-        $sheet->setCellValue("A{$r}", 'SUBTOTAL RENTAL, KETEK, LANGSIR & LAIN-LAIN');
-        $sheet->setCellValue("E{$r}", $sumT4Formula);
-        $sheet->setCellValue("F{$r}", $t4End >= $t4Start ? "=E{$r}" : 0);
-        $sheet->setCellValue("G{$r}", $t4End >= $t4Start ? "=E{$r}" : 0);
-        $sheet->getStyle("E{$r}:G{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:H{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:H{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFEDE9FE');
-        $sheet->getStyle("A{$r}:H{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('94A3B8'));
-        $sheet->getRowDimension($r)->setRowHeight(23);
+        $rT4Total = $r;
+        $sheet->setCellValue("B{$r}", 'TOTAL LAINNYA');
+        $sheet->setCellValue("G{$r}", $t4End >= $t4Start ? "=SUM(E{$t4Start}:E{$t4End})" : 0);
+        $this->gayaTabel($sheet, "B{$r}:G{$r}", 'C5E0B4', true, '64748B');
+        $sheet->getStyle("G{$r}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getRowDimension($r)->setRowHeight(22);
 
-        // Lebar kolom terukur
-        $sheet->getColumnDimension('A')->setWidth(6);
-        $sheet->getColumnDimension('B')->setWidth(13);
-        $sheet->getColumnDimension('C')->setWidth(22);
-        $sheet->getColumnDimension('D')->setWidth(38);
-        $sheet->getColumnDimension('E')->setWidth(18);
-        $sheet->getColumnDimension('F')->setWidth(18);
-        $sheet->getColumnDimension('G')->setWidth(18);
-        $sheet->getColumnDimension('H')->setWidth(20);
-        $sheet->getColumnDimension('I')->setWidth(22);
+        foreach (['A' => 5, 'B' => 16, 'C' => 18, 'D' => 56, 'E' => 18, 'F' => 18, 'G' => 20] as $col => $w) {
+            $sheet->getColumnDimension($col)->setWidth($w);
+        }
 
         return [
-            'cellOperasional' => "E{$rOpsSubtotal}",
-            'cellSparepart' => "E{$rSpSubtotal}",
-            'cellKasbon' => "E{$rKbSubtotal}",
-            'cellLainTotal' => "E{$rT4Subtotal}",
+            'cellOpsTotal' => "G{$rOpsTotal}",
+            'cellSpTotal' => "G{$rSpTotal}",
+            'cellKbTotal' => "G{$rKbTotal}",
+            'cellT4Total' => "G{$rT4Total}",
             'kbStart' => $kbStart,
             'kbEnd' => $kbEnd,
             't4Start' => $t4Start,
@@ -2704,896 +2617,673 @@ class EksporExcelService
     }
 
     /**
-     * SHEET 5: Ransum & Kantin Distrik.
-     *
-     * @param  array<int, array{jabatan: string, nama: string, potongan: float}>  $daftarKruRansum
+     * SHEET 6: KASBON (Blok #FFC000 Kasbon Dana Cash, Min Hasil Lalu, & Bon Kantin/Ransum per Vendor).
      */
-    private function susunSheetRansumKantin(
+    private function susunSheetKasbon(
         Worksheet $sheet,
         ?Tim $tim,
         string $periode,
         $pengeluaran,
+        array $daftarSlipKru,
         array $daftarKruRansum,
-        int $jumlahKruRansum = 3,
-        array $rekapVendorKantin = [],
-        array $ransumResolvedTargets = []
+        int $jumlahKruRansum,
+        array $rekapVendorKantin,
+        array $ransumResolvedTargets,
+        array $coordsOps,
+        int $jumlahHelperAktif = 1,
+        float $totalMinHasilLalu = 0.0
     ): array {
         $sheet->setShowGridLines(true);
+        $sheet->getPageSetup()->setOrientation(PageSetup::ORIENTATION_LANDSCAPE);
         $sheet->getPageSetup()->setFitToWidth(1)->setFitToHeight(0);
 
-        $sheet->mergeCells('A1:H1');
-        $sheet->setCellValue('A1', 'REKAPITULASI BON RANSUM & KANTIN DISTRIK');
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13)->setColor(new Color('0B2E24'));
+        $hasKbRef = ! empty($coordsOps['kbStart']) && ! empty($coordsOps['kbEnd']) && $coordsOps['kbEnd'] >= $coordsOps['kbStart'];
 
-        // TABEL 1: Bon Ransum
-        $sheet->mergeCells('A3:H3');
-        $sheet->setCellValue('A3', '1. BON RANSUM & KONSUMSI TIM DRONE');
-        $sheet->getStyle('A3')->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle('A3')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF16A34A');
-        $sheet->getRowDimension(3)->setRowHeight(24);
+        $buatBoxAmber = function (string $colNama, string $colJml, int $rowJudul, string $judul, array $items) use ($sheet): array {
+            $sheet->mergeCells("{$colNama}{$rowJudul}:{$colJml}" . ($rowJudul + 1));
+            $sheet->setCellValue("{$colNama}{$rowJudul}", $judul);
+            $sheet->getStyle("{$colNama}{$rowJudul}")->getFont()->setBold(true)->setSize(11);
+            $sheet->getStyle("{$colNama}{$rowJudul}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
 
-        $headers = ['A4' => 'NO', 'B4' => 'TANGGAL', 'C4' => 'WARUNG & KETERANGAN', 'D4' => 'NOMINAL (Rp)', 'E4' => 'PEMBAGIAN', 'F4' => 'BEBAN / KRU', 'G4' => 'JML KRU', 'H4' => 'BEBAN/KRU (Rp)'];
-        foreach ($headers as $cell => $t) {
-            $sheet->setCellValue($cell, $t);
-        }
-        $sheet->getStyle('A4:H4')->getFont()->setBold(true);
-        $sheet->getStyle('A4:H4')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE2E8F0');
-        $sheet->getStyle('A4:H4')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getRowDimension(4)->setRowHeight(24);
+            $rHdr = $rowJudul + 2;
+            $sheet->setCellValue("{$colNama}{$rHdr}", 'NAMA');
+            $sheet->setCellValue("{$colJml}{$rHdr}", 'JUMLAH');
+            $this->gayaTabel($sheet, "{$colNama}{$rHdr}:{$colJml}{$rHdr}", 'FFC000', true, '64748B');
+            $sheet->getStyle("{$colJml}{$rHdr}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getRowDimension($rHdr)->setRowHeight(21);
 
-        $ransumItems = $pengeluaran->where('kategori_biaya', PengeluaranOperasionalUnit::RANSUM_KANTIN);
-        $r = 5;
-        $no = 1;
-        $totalRansum = 0.0;
-
-        $ransumStart = $r;
-        $ransumEnd = $r - 1;
-        foreach ($ransumItems as $item) {
-            $nom = (float) $item->nominal;
-            $ketVendor = trim((string) ($item->nama_vendor ?? '')) !== '' ? '[' . $item->nama_vendor . '] ' . $item->keterangan : $item->keterangan;
-            $resolvedNames = array_key_exists($item->id, $ransumResolvedTargets)
-                ? $ransumResolvedTargets[$item->id]
-                : (is_array($item->target_personil_kantin) ? array_values(array_filter($item->target_personil_kantin)) : []);
-            $modeLabel = ($item->mode_pembebanan_kantin === PengeluaranOperasionalUnit::MODE_KANTIN_PERORANGAN && $resolvedNames !== [])
-                ? 'Khusus Perorangan'
-                : ($resolvedNames !== [] ? 'Patungan (' . count($resolvedNames) . ' Kru)' : 'Dibagi ' . max(1, $jumlahKruRansum) . ' Kru');
-            $bebanLabel = $resolvedNames !== [] ? '| ' . implode(' | ', $resolvedNames) . ' |' : '| SELURUH KRU AKTIF |';
-            $jmlPesertaBaris = $resolvedNames !== [] ? max(1, count($resolvedNames)) : max(1, $jumlahKruRansum);
-
-            $sheet->setCellValue("A{$r}", $no++);
-            $sheet->setCellValue("B{$r}", $item->tanggal_transaksi ? $item->tanggal_transaksi->format('d/m/Y') : '-');
-            $sheet->setCellValue("C{$r}", $ketVendor);
-            $sheet->setCellValue("D{$r}", $nom);
-            $sheet->setCellValue("E{$r}", $modeLabel);
-            $sheet->setCellValue("F{$r}", $bebanLabel);
-            $sheet->setCellValue("G{$r}", $jmlPesertaBaris);
-            $sheet->setCellValue("H{$r}", "=D{$r}/G{$r}");
-
-            $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("B{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("E{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("G{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("D{$r}")->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle("H{$r}")->getNumberFormat()->setFormatCode('#,##0');
-
-            $bg = $no % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
-            $sheet->getStyle("A{$r}:H{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($bg);
-            $sheet->getStyle("A{$r}:H{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(21);
-            $ransumEnd = $r;
-            $totalRansum += $nom;
-            $r++;
-        }
-
-        $rTotalRansum = $r;
-        $sheet->mergeCells("A{$r}:C{$r}");
-        $sheet->setCellValue("A{$r}", 'TOTAL BON RANSUM BULAN BERJALAN');
-        $sheet->setCellValue("D{$r}", $ransumEnd >= $ransumStart ? "=SUM(D{$ransumStart}:D{$ransumEnd})" : 0);
-        $sheet->setCellValue("E{$r}", '100%');
-        $sheet->setCellValue("F{$r}", '-');
-        $sheet->setCellValue("G{$r}", '-');
-        $sheet->setCellValue("H{$r}", '-');
-        $sheet->getStyle("D{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:H{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:H{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFDCFCE7');
-        $sheet->getStyle("A{$r}:H{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('94A3B8'));
-        $sheet->getRowDimension($r)->setRowHeight(24);
-
-        // TABEL 2: Pembagian Ransum per Personil
-        $r += 2;
-        $sheet->mergeCells("A{$r}:F{$r}");
-        $sheet->setCellValue("A{$r}", '2. PEMBAGIAN BEBAN RANSUM PER PERSONIL (DIPOTONG DI SLIP GAJI)');
-        $sheet->getStyle("A{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle("A{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF1E3A8A');
-        $sheet->getRowDimension($r)->setRowHeight(24);
-
-        $r++;
-        $sheet->setCellValue("A{$r}", 'NO');
-        $sheet->mergeCells("B{$r}:C{$r}");
-        $sheet->setCellValue("B{$r}", 'NAMA KRU LAPANGAN');
-        $sheet->setCellValue("D{$r}", 'POTONGAN (1/' . max(1, $jumlahKruRansum) . ' BAGIAN)');
-        $sheet->mergeCells("E{$r}:F{$r}");
-        $sheet->setCellValue("E{$r}", 'STATUS POTONGAN');
-        $sheet->getStyle("A{$r}:F{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE2E8F0');
-        $sheet->getStyle("A{$r}:F{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getRowDimension($r)->setRowHeight(24);
-
-        $r++;
-        $kruStart = $r;
-        $kruEnd = $r - 1;
-        $kruPotonganCells = [];
-        foreach ($daftarKruRansum as $idxKru => $k) {
-            $sheet->setCellValue("A{$r}", (string) ($idxKru + 1));
-            $sheet->mergeCells("B{$r}:C{$r}");
-            $sheet->setCellValue("B{$r}", $k['nama'] . ' (' . ucwords(strtolower($k['jabatan'])) . ')');
-            $valPotonganFormula = $ransumEnd >= $ransumStart
-                ? "=SUMIF(\$F\${$ransumStart}:\$F\${$ransumEnd},\"*| {$k['nama']} |*\",\$H\${$ransumStart}:\$H\${$ransumEnd})+SUMIF(\$F\${$ransumStart}:\$F\${$ransumEnd},\"| SELURUH KRU AKTIF |\",\$H\${$ransumStart}:\$H\${$ransumEnd})"
-                : 0;
-            $sheet->setCellValue("D{$r}", $valPotonganFormula);
-            $sheet->mergeCells("E{$r}:F{$r}");
-            $sheet->setCellValue("E{$r}", 'Dipotong dari Slip Gaji');
-
-            $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("D{$r}")->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(21);
-            $kruPotonganCells[$k['nama']] = "D{$r}";
-            $kruEnd = $r;
-            $r++;
-        }
-
-        $rTotalPotongan = $r;
-        $sheet->mergeCells("A{$r}:C{$r}");
-        $sheet->setCellValue("A{$r}", 'TOTAL POTONGAN RANSUM KRU');
-        $sheet->setCellValue("D{$r}", $kruEnd >= $kruStart ? "=SUM(D{$kruStart}:D{$kruEnd})" : 0);
-        $sheet->mergeCells("E{$r}:F{$r}");
-        $sheet->setCellValue("E{$r}", 'Tercatat di Slip Gaji');
-        $sheet->getStyle("D{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:F{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE0E7FF');
-        $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('94A3B8'));
-        $sheet->getRowDimension($r)->setRowHeight(24);
-
-        $vendorCoords = [];
-        if ($rekapVendorKantin !== []) {
-            $r += 2;
-            $sheet->mergeCells("A{$r}:F{$r}");
-            $sheet->setCellValue("A{$r}", '3. REKAP TAGIHAN & REKENING WARUNG / KANTIN DISTRIK');
-            $sheet->getStyle("A{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-            $sheet->getStyle("A{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF0F766E');
-            $sheet->getRowDimension($r)->setRowHeight(24);
-
-            $r++;
-            $sheet->setCellValue("A{$r}", 'NO');
-            $sheet->mergeCells("B{$r}:C{$r}");
-            $sheet->setCellValue("B{$r}", 'NAMA WARUNG / VENDOR');
-            $sheet->setCellValue("D{$r}", 'TOTAL TAGIHAN (Rp)');
-            $sheet->mergeCells("E{$r}:F{$r}");
-            $sheet->setCellValue("E{$r}", 'BANK & NO. REKENING TUJUAN');
-            $sheet->getStyle("A{$r}:F{$r}")->getFont()->setBold(true);
-            $sheet->getStyle("A{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE2E8F0');
-            $sheet->getStyle("A{$r}:F{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getRowDimension($r)->setRowHeight(24);
-
-            foreach ($rekapVendorKantin as $idxV => $vk) {
+            $rStart = $rHdr + 1;
+            $r = $rStart;
+            $cellMap = [];
+            foreach ($items as [$key, $label, $val]) {
+                $sheet->setCellValue("{$colNama}{$r}", $label);
+                $sheet->setCellValue("{$colJml}{$r}", $val);
+                $sheet->getStyle("{$colJml}{$r}")->getNumberFormat()->setFormatCode('#,##0');
+                $this->gayaTabel($sheet, "{$colNama}{$r}:{$colJml}{$r}", 'FFFFFF', false, 'CBD5E1');
+                $sheet->getRowDimension($r)->setRowHeight(20);
+                $cellMap[$key] = "{$colJml}{$r}";
                 $r++;
-                $rekVendorTeks = trim((string) ($vk['bank_vendor'] ?? '') . ' ' . (string) ($vk['no_rekening_vendor'] ?? ''));
-                if (! empty($vk['atas_nama_vendor'])) {
-                    $rekVendorTeks .= ' (a.n. ' . $vk['atas_nama_vendor'] . ')';
-                }
-                $sheet->setCellValue("A{$r}", (string) ($idxV + 1));
-                $sheet->mergeCells("B{$r}:C{$r}");
-                $sheet->setCellValue("B{$r}", $vk['nama_vendor']);
-                $sheet->setCellValue("D{$r}", $vk['total']);
-                $sheet->mergeCells("E{$r}:F{$r}");
-                $sheet->setCellValue("E{$r}", trim($rekVendorTeks) ?: '-');
-                $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                $sheet->getStyle("D{$r}")->getNumberFormat()->setFormatCode('#,##0');
-                $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-                $sheet->getRowDimension($r)->setRowHeight(21);
-                $vendorCoords[] = [
-                    'nama_vendor' => $vk['nama_vendor'],
-                    'rekening' => trim($rekVendorTeks) ?: '-',
-                    'total' => $vk['total'],
-                    'cellTotal' => "D{$r}",
-                ];
             }
+            $rEnd = $r - 1;
+            $sheet->setCellValue("{$colNama}{$r}", 'TOTAL');
+            $sheet->setCellValue("{$colJml}{$r}", $rEnd >= $rStart ? "=SUM({$colJml}{$rStart}:{$colJml}{$rEnd})" : 0);
+            $this->gayaTabel($sheet, "{$colNama}{$r}:{$colJml}{$r}", 'FFC000', true, '64748B');
+            $sheet->getStyle("{$colJml}{$r}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getRowDimension($r)->setRowHeight(21);
+
+            return [
+                'cellTotal' => "{$colJml}{$r}",
+                'cells' => $cellMap,
+                'nextRow' => $r + 2,
+            ];
+        };
+
+        // 1. Box Kiri (B:C): KASBON DANA CASH
+        $kbCashItems = [];
+        foreach ($daftarSlipKru as $slip) {
+            if ($slip['is_admin'] && (float) ($slip['kasbon'] ?? 0) <= 0) {
+                continue;
+            }
+            $valKb = (float) ($slip['kasbon'] ?? 0);
+            if (! $slip['is_admin'] && $hasKbRef) {
+                $isHelper = str_starts_with((string) ($slip['jabatan'] ?? ''), 'HELPER');
+                $valKb = "=SUMIF('OPS'!\$H\${$coordsOps['kbStart']}:\$H\${$coordsOps['kbEnd']},\"KASBON_CASH|{$slip['nama']}\",'OPS'!\$E\${$coordsOps['kbStart']}:\$E\${$coordsOps['kbEnd']})";
+                if ($isHelper && $jumlahHelperAktif > 1) {
+                    $valKb .= "+(SUMIF('OPS'!\$H\${$coordsOps['kbStart']}:\$H\${$coordsOps['kbEnd']},\"KASBON_CASH|__SHARED_HELPER__\",'OPS'!\$E\${$coordsOps['kbStart']}:\$E\${$coordsOps['kbEnd']})/{$jumlahHelperAktif})";
+                }
+            }
+            $kbCashItems[] = [$slip['nama'], strtoupper((string) $slip['nama']) . ' (' . $slip['jabatan'] . ')', $valKb];
+        }
+        $boxKbCash = $buatBoxAmber('B', 'C', 2, 'KASBON DANA CASH', $kbCashItems);
+        $rKiri = $boxKbCash['nextRow'];
+
+        // 2. Box Kiri lanjutan (jika ada): POTONGAN MIN HASIL BULAN LALU
+        $minHasilCells = [];
+        if ($totalMinHasilLalu > 0) {
+            $minItems = [];
+            foreach ($daftarSlipKru as $slip) {
+                if (($slip['min_hasil_lalu'] ?? 0) <= 0) {
+                    continue;
+                }
+                $valMin = (float) $slip['min_hasil_lalu'];
+                if ($hasKbRef) {
+                    $isHelper = str_starts_with((string) ($slip['jabatan'] ?? ''), 'HELPER');
+                    $valMin = "=SUMIF('OPS'!\$H\${$coordsOps['kbStart']}:\$H\${$coordsOps['kbEnd']},\"MIN_HASIL|{$slip['nama']}\",'OPS'!\$E\${$coordsOps['kbStart']}:\$E\${$coordsOps['kbEnd']})";
+                    if ($isHelper && $jumlahHelperAktif > 1) {
+                        $valMin .= "+(SUMIF('OPS'!\$H\${$coordsOps['kbStart']}:\$H\${$coordsOps['kbEnd']},\"MIN_HASIL|__SHARED_HELPER__\",'OPS'!\$E\${$coordsOps['kbStart']}:\$E\${$coordsOps['kbEnd']})/{$jumlahHelperAktif})";
+                    }
+                }
+                $minItems[] = [$slip['nama'], strtoupper((string) $slip['nama']), $valMin];
+            }
+            $boxMin = $buatBoxAmber('B', 'C', $rKiri, 'POTONGAN MIN HASIL BULAN LALU', $minItems);
+            $minHasilCells = $boxMin['cells'];
+            $rKiri = $boxMin['nextRow'];
         }
 
-        // Lebar kolom terukur
-        $sheet->getColumnDimension('A')->setWidth(6);
-        $sheet->getColumnDimension('B')->setWidth(14);
-        $sheet->getColumnDimension('C')->setWidth(40);
-        $sheet->getColumnDimension('D')->setWidth(20);
-        $sheet->getColumnDimension('E')->setWidth(18);
-        $sheet->getColumnDimension('F')->setWidth(28);
-        $sheet->getColumnDimension('G')->setWidth(10);
-        $sheet->getColumnDimension('H')->setWidth(18);
+        // 3. Box Kanan (E:F) & lanjutan: BON KANTIN / RANSUM per Vendor
+        $ransumItemsAll = $pengeluaran->where('kategori_biaya', PengeluaranOperasionalUnit::RANSUM_KANTIN);
+        $vendorDefs = $rekapVendorKantin !== []
+            ? $rekapVendorKantin
+            : [['nama_vendor' => 'Kantin / Dapur Umum', 'bank_vendor' => null, 'no_rekening_vendor' => null, 'atas_nama_vendor' => null]];
+
+        $rKanan = 2;
+        $vendorCoords = [];
+        $ransumCellsPerKru = [];
+        foreach ($daftarKruRansum as $k) {
+            $ransumCellsPerKru[$k['nama']] = [];
+        }
+
+        foreach ($vendorDefs as $idxV => $vk) {
+            $vName = $vk['nama_vendor'];
+            $vItems = $ransumItemsAll->filter(fn ($p) => (trim((string) ($p->nama_vendor ?? '')) ?: 'Kantin / Dapur Umum') === $vName);
+            $perKruVendor = array_fill_keys(array_column($daftarKruRansum, 'nama'), 0.0);
+
+            foreach ($vItems as $item) {
+                $nom = (float) $item->nominal;
+                $resolved = $ransumResolvedTargets[$item->id] ?? [];
+                if ($resolved === []) {
+                    $share = $nom / max(1, count($daftarKruRansum));
+                    foreach ($perKruVendor as $kNama => $_) {
+                        $perKruVendor[$kNama] += $share;
+                    }
+                } elseif (($item->mode_pembebanan_kantin ?? PengeluaranOperasionalUnit::MODE_KANTIN_PATUNGAN) === PengeluaranOperasionalUnit::MODE_KANTIN_PERORANGAN) {
+                    if (isset($perKruVendor[$resolved[0]])) {
+                        $perKruVendor[$resolved[0]] += $nom;
+                    }
+                } else {
+                    $share = $nom / max(1, count($resolved));
+                    foreach ($resolved as $rNama) {
+                        if (isset($perKruVendor[$rNama])) {
+                            $perKruVendor[$rNama] += $share;
+                        }
+                    }
+                }
+            }
+
+            $rowsBox = [];
+            foreach ($daftarKruRansum as $k) {
+                $rowsBox[] = [$k['nama'], strtoupper((string) $k['nama']) . ' (' . ucwords(strtolower($k['jabatan'])) . ')', $perKruVendor[$k['nama']] ?? 0.0];
+            }
+
+            $judulBox = str_starts_with(strtoupper($vName), 'BON') ? strtoupper($vName) : 'BON ' . strtoupper($vName);
+            $boxV = $buatBoxAmber('E', 'F', $rKanan, $judulBox, $rowsBox);
+            $rKanan = $boxV['nextRow'];
+
+            foreach ($boxV['cells'] as $kNama => $cellRef) {
+                $ransumCellsPerKru[$kNama][] = $cellRef;
+            }
+
+            $rekTeks = trim((string) ($vk['bank_vendor'] ?? '') . ' ' . (string) ($vk['no_rekening_vendor'] ?? ''));
+            if (! empty($vk['atas_nama_vendor'])) {
+                $rekTeks .= ' (a.n. ' . $vk['atas_nama_vendor'] . ')';
+            }
+            $vendorCoords[] = [
+                'nama_vendor' => $vName,
+                'rekening' => trim($rekTeks) ?: '-',
+                'cellTotal' => $boxV['cellTotal'],
+            ];
+        }
+
+        // 4. Box Rekap Total Bon Kantin per Kru (di kolom Kiri bawah agar GAJI tinggal mereferensi 1 sel per kru!)
+        $rekapRansumItems = [];
+        foreach ($daftarKruRansum as $k) {
+            $refs = $ransumCellsPerKru[$k['nama']] ?? [];
+            $formula = $refs !== [] ? '=' . implode('+', $refs) : 0;
+            $rekapRansumItems[] = [$k['nama'], strtoupper((string) $k['nama']), $formula];
+        }
+        $boxRekapRansum = $buatBoxAmber('B', 'C', $rKiri, 'TOTAL POTONGAN KANTIN PER KRU', $rekapRansumItems);
+
+        foreach (['A' => 4, 'B' => 30, 'C' => 20, 'D' => 6, 'E' => 30, 'F' => 20] as $col => $w) {
+            $sheet->getColumnDimension($col)->setWidth($w);
+        }
 
         return [
-            'cellTotalRansum' => "D{$rTotalRansum}",
-            'cellTotalPotongan' => "D{$rTotalPotongan}",
-            'kruPotonganCells' => $kruPotonganCells,
+            'cellTotalKasbon' => $boxKbCash['cellTotal'],
+            'cellTotalRansum' => $boxRekapRansum['cellTotal'],
+            'kasbonCells' => $boxKbCash['cells'],
+            'minHasilCells' => $minHasilCells,
+            'ransumKruCells' => $boxRekapRansum['cells'],
             'vendors' => $vendorCoords,
         ];
     }
 
     /**
-     * SHEET 7: Berita Acara Pembayaran (BAP).
-     * Mengikuti format resmi 2-blok PDF halaman 7:
-     *   Blok 1: Rincian Bon Operasional (Rp 26.944.001)
-     *   Blok 2: Pembayaran Kantor (Rp 19.972.501)
-     *   Rekapitulasi Akhir & Profit Bersih Ditransfer (Rp 10.403.498)
+     * SHEET 8: ALL RINCIAN (Ringkasan Rincian OPS, Pembayaran Kantor dari GAJI/KASBON, & Rekap Profit Berwarna).
      */
-    /**
-     * SHEET 7: Berita Acara Pembayaran (BAP).
-     *
-     * @param  array<int, array<string, mixed>>  $daftarSlipKru
-     */
-    private function susunSheetBapPembayaran(
-        Worksheet $sheet,
-        ?Tim $tim,
-        string $periode,
-        float $hasilBersih80,
-        float $operasional,
-        float $sparepart,
-        float $kasbonKru,
-        float $lainLain,
-        array $daftarSlipKru,
-        float $totalGajiTim,
-        float $enterteint,
-        float $ransum,
-        float $rentalMobil,
-        float $rentalKetek,
-        float $upahLangsir,
-        float $bonPribadi,
-        float $profitDitransfer,
-        float $persenBersihUnit = 80.0,
-        float $klaimMapping = 0.0,
-        array $ekstra = [],
-        array $coordsProfit = [],
-        array $coordsGaji = []
-    ): void {
-        $sheet->setShowGridLines(true);
-        $sheet->getPageSetup()->setFitToWidth(1)->setFitToHeight(0);
-
-        $unitLabel = ($tim?->drone?->nomor_drone ?? 'DRONE BERTUAH') . ' - ' . ($tim?->drone?->tipe_drone ?? 'T50');
-
-        $sheet->mergeCells('A1:F1');
-        $sheet->setCellValue('A1', 'BERITA ACARA PEMBAYARAN (BAP) & PROFIT UNIT');
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14)->setColor(new Color('0B2E24'));
-
-        $sheet->mergeCells('A2:F2');
-        $sheet->setCellValue('A2', 'UNIT: ' . $unitLabel . ' | PERIODE: ' . $periode . ' — FORMAT RESMI 2-BLOK');
-        $sheet->getStyle('A2')->getFont()->setSize(10)->setColor(new Color('5B6C64'))->setBold(true);
-
-        $cb = $coordsProfit['cellBiaya'] ?? [];
-        $linkProfit = fn (string $k, float $fallback) => ! empty($cb[$k]) ? "='Rekap Profit & Bon'!{$cb[$k]}" : $fallback;
-
-        // BLOK 1: RINCIAN BON OPERASIONAL
-        $sheet->mergeCells('A4:F4');
-        $sheet->setCellValue('A4', 'BLOK 1: RINCIAN BON OPERASIONAL UNIT DRONE BERTUAH');
-        $sheet->getStyle('A4')->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle('A4')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF0F3D2F');
-        $sheet->getRowDimension(4)->setRowHeight(25);
-
-        $rowsRincian = [
-            ['1. Operasional Lapangan (Solar BBM, Belanja Logistik)', $linkProfit('operasional', $operasional)],
-            ['2. Bon Suku Cadang / Sparepart (PI Resmi)', $linkProfit('sparepart', $sparepart)],
-            ['3. Bon Dana Cash / Kasbon Kru Lapangan', $linkProfit('kasbon', $kasbonKru)],
-        ];
-        if ($lainLain > 0) {
-            $rowsRincian[] = ['4. Pengeluaran Lain-lain Operasional', $linkProfit('lain_lain', $lainLain)];
-        }
-        if (($ekstra['totalBiayaKhusus'] ?? 0) > 0) {
-            $khususFormulaParts = [];
-            foreach (['angsuran_mobil', 'aset', 'maintenance', 'ujroh'] as $kKh) {
-                if (! empty($cb[$kKh])) {
-                    $khususFormulaParts[] = "'Rekap Profit & Bon'!{$cb[$kKh]}";
-                }
-            }
-            $valKhusus = $khususFormulaParts !== [] ? '=' . implode('+', $khususFormulaParts) : (float) $ekstra['totalBiayaKhusus'];
-            $rowsRincian[] = ['5. Angsuran Mobil, Aset, Maintenance & Ujroh', $valKhusus];
-        }
-
-        $r = 5;
-        $b1Start = $r;
-        foreach ($rowsRincian as $idx => $item) {
-            $sheet->mergeCells("A{$r}:C{$r}");
-            $sheet->setCellValue("A{$r}", $item[0]);
-            $sheet->setCellValue("D{$r}", $item[1]);
-            $sheet->setCellValue("E{$r}", 'Rp');
-            $sheet->getStyle("D{$r}")->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle("E{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-
-            $bg = $idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
-            $sheet->getStyle("A{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($bg);
-            $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(21);
-            $r++;
-        }
-        $b1End = $r - 1;
-        $rB1Total = $r;
-
-        // Total Rincian Row (Sejajar di Kolom F)
-        $sheet->mergeCells("A{$r}:E{$r}");
-        $sheet->setCellValue("A{$r}", 'TOTAL RINCIAN BON OPERASIONAL');
-        $sheet->setCellValue("F{$r}", $b1End >= $b1Start ? "=SUM(D{$b1Start}:D{$b1End})" : 0);
-        $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:F{$r}")->getFont()->setBold(true)->setColor(new Color('991B1B'));
-        $sheet->getStyle("A{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFFEE2E2');
-        $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('94A3B8'));
-        $sheet->getRowDimension($r)->setRowHeight(24);
-        $r += 2;
-
-        // BLOK 2: PEMBAYARAN KANTOR
-        $sheet->mergeCells("A{$r}:F{$r}");
-        $sheet->setCellValue("A{$r}", 'BLOK 2: PEMBAYARAN LANGSUNG KANTOR (TRANSFER KRU & VENDOR)');
-        $sheet->getStyle("A{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle("A{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF1E3A8A');
-        $sheet->getRowDimension($r)->setRowHeight(25);
-        $r++;
-
-        $slipRefs = $coordsGaji['slips'] ?? [];
-        $gajiItems = [
-            ['Gaji Tim :', null],
-        ];
-        foreach ($daftarSlipKru as $idxSlip => $slip) {
-            $labelKru = $slip['is_admin']
-                ? 'ADM TIARA / TIM'
-                : ucwords(strtolower($slip['jabatan'])) . ' (' . strtoupper((string) $slip['nama']) . ')';
-            if ($slip['gaji_bersih'] < 0) {
-                $labelKru .= ' [Defisit Rp ' . number_format(abs($slip['gaji_bersih']), 0, ',', '.') . ']';
-            }
-            $valSlip = ! empty($slipRefs[$idxSlip]['cellGajiBersih'])
-                ? "=MAX(0,'Slip Gaji'!{$slipRefs[$idxSlip]['cellGajiBersih']})"
-                : $slip['gaji_dibayar'];
-            $gajiItems[] = [$labelKru, $valSlip];
-        }
-
-        $b2Start = $r;
-        $gajiNumStart = $r + 1;
-        foreach ($gajiItems as $idx => $g) {
-            $sheet->mergeCells("B{$r}:C{$r}");
-            $sheet->setCellValue("B{$r}", $g[0]);
-            if ($g[1] !== null) {
-                $sheet->setCellValue("D{$r}", $g[1]);
-                $sheet->setCellValue("E{$r}", 'Rp');
-                $sheet->getStyle("D{$r}")->getNumberFormat()->setFormatCode('#,##0');
-                $sheet->getStyle("E{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            } else {
-                $sheet->getStyle("B{$r}")->getFont()->setBold(true);
-            }
-
-            if ($idx === count($gajiItems) - 1) {
-                $sheet->setCellValue("F{$r}", "=SUM(D{$gajiNumStart}:D{$r})");
-                $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
-                $sheet->getStyle("F{$r}")->getFont()->setBold(true);
-            }
-
-            $bg = $idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
-            $sheet->getStyle("A{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($bg);
-            $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(21);
-            $r++;
-        }
-
-        // Enterteint
-        $valEnterteintBap = $linkProfit('enterteint', $enterteint);
-        $sheet->mergeCells("B{$r}:C{$r}");
-        $sheet->setCellValue("B{$r}", 'Enterteint Lapangan (' . $periode . ')');
-        $sheet->setCellValue("D{$r}", $valEnterteintBap);
-        $sheet->setCellValue("E{$r}", 'Rp');
-        $sheet->setCellValue("F{$r}", "=D{$r}");
-        $sheet->getStyle("D{$r}:F{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("E{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("F{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-        $sheet->getRowDimension($r)->setRowHeight(21);
-        $r++;
-
-        // Bon Ransum
-        $valRansumBap = $linkProfit('ransum', $ransum);
-        $sheet->mergeCells("B{$r}:C{$r}");
-        $sheet->setCellValue("B{$r}", 'Bon Ransum & Logistik Tim');
-        $sheet->setCellValue("D{$r}", $valRansumBap);
-        $sheet->setCellValue("E{$r}", 'Rp');
-        $sheet->setCellValue("F{$r}", "=D{$r}");
-        $sheet->getStyle("D{$r}:F{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("E{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("F{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-        $sheet->getRowDimension($r)->setRowHeight(21);
-        $r++;
-
-        // Rental & Upah Langsir
-        $totalTransport = $rentalMobil + $rentalKetek + $upahLangsir;
-        $transportFormula = (! empty($cb['rental_mobil']) && ! empty($cb['rental_ketek']) && ! empty($cb['upah_langsir']))
-            ? "='Rekap Profit & Bon'!{$cb['rental_mobil']}+'Rekap Profit & Bon'!{$cb['rental_ketek']}+'Rekap Profit & Bon'!{$cb['upah_langsir']}"
-            : $totalTransport;
-        $sheet->mergeCells("B{$r}:C{$r}");
-        $labelTransport = $rentalKetek > 0 ? 'Rental Mobil, Ketek & Upah Langsiran' : 'Rental Mobil & Upah Langsiran';
-        $sheet->setCellValue("B{$r}", $labelTransport);
-        $sheet->setCellValue("D{$r}", $transportFormula);
-        $sheet->setCellValue("E{$r}", 'Rp');
-        $sheet->setCellValue("F{$r}", "=D{$r}");
-        $sheet->getStyle("D{$r}:F{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("E{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("F{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-        $sheet->getRowDimension($r)->setRowHeight(21);
-        $r++;
-
-        if ($klaimMapping > 0) {
-            $sheet->mergeCells("B{$r}:C{$r}");
-            $sheet->setCellValue("B{$r}", 'Klaim Jasa Mapping (Payment Mapping)');
-            $sheet->setCellValue("D{$r}", $linkProfit('klaim_mapping', $klaimMapping));
-            $sheet->setCellValue("E{$r}", 'Rp');
-            $sheet->setCellValue("F{$r}", "=D{$r}");
-            $sheet->getStyle("D{$r}:F{$r}")->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle("E{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("F{$r}")->getFont()->setBold(true);
-            $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(21);
-            $r++;
-        }
-
-        $totalBonusBos = (float) ($ekstra['totalBonusBos'] ?? 0);
-        if ($totalBonusBos > 0) {
-            $sheet->mergeCells("B{$r}:C{$r}");
-            $sheet->setCellValue("B{$r}", 'Bonus Bos / Enterteint Tambahan');
-            $sheet->setCellValue("D{$r}", $linkProfit('bonus_bos', $totalBonusBos));
-            $sheet->setCellValue("E{$r}", 'Rp');
-            $sheet->setCellValue("F{$r}", "=D{$r}");
-            $sheet->getStyle("D{$r}:F{$r}")->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle("E{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("F{$r}")->getFont()->setBold(true);
-            $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(21);
-            $r++;
-        }
-        $b2End = $r - 1;
-        $rB2Total = $r;
-
-        // Total Pembayaran Row (Sejajar di Kolom F)
-        $sheet->mergeCells("A{$r}:E{$r}");
-        $sheet->setCellValue("A{$r}", 'TOTAL PEMBAYARAN KANTOR');
-        $sheet->setCellValue("F{$r}", "=SUM(D{$b2Start}:D{$b2End})");
-        $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:F{$r}")->getFont()->setBold(true)->setColor(new Color('1E3A8A'));
-        $sheet->getStyle("A{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE0E7FF');
-        $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('94A3B8'));
-        $sheet->getRowDimension($r)->setRowHeight(24);
-        $r += 2;
-
-        // BLOK 3: REKAPITULASI AKHIR & PROFIT BERSIH (Nilai sejajar di Kolom F)
-        $b3Start = $r;
-        $sheet->mergeCells("A{$r}:E{$r}");
-        $sheet->setCellValue("A{$r}", 'HASIL BERSIH UNIT (' . round($persenBersihUnit) . '% NET OPERASIONAL)');
-        $sheet->setCellValue("F{$r}", ! empty($coordsProfit['cellHasilBersih']) ? "='Rekap Profit & Bon'!{$coordsProfit['cellHasilBersih']}" : $hasilBersih80);
-        $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:F{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-        $sheet->getRowDimension($r)->setRowHeight(22);
-        $r++;
-
-        $sheet->mergeCells("A{$r}:E{$r}");
-        $sheet->setCellValue("A{$r}", 'Operasional & Bon Dana Cash (Blok 1)');
-        $sheet->setCellValue("F{$r}", "=-F{$rB1Total}");
-        $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-        $sheet->getRowDimension($r)->setRowHeight(21);
-        $r++;
-
-        $sheet->mergeCells("A{$r}:E{$r}");
-        $sheet->setCellValue("A{$r}", 'Bayaran Kantor: Gaji, Enterteint, Ransum, Rental (Blok 2)');
-        $sheet->setCellValue("F{$r}", "=-F{$rB2Total}");
-        $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-        $sheet->getRowDimension($r)->setRowHeight(21);
-        $r++;
-
-        $sheet->mergeCells("A{$r}:E{$r}");
-        $sheet->setCellValue("A{$r}", 'Bon Lainnya (Bon Pribadi Owner)');
-        $sheet->setCellValue("F{$r}", ! empty($cb['bon_pribadi']) ? "=-'Rekap Profit & Bon'!{$cb['bon_pribadi']}" : -$bonPribadi);
-        $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-        $sheet->getRowDimension($r)->setRowHeight(21);
-        $r++;
-
-        $rProfitBap = $r;
-        $sheet->mergeCells("A{$r}:E{$r}");
-        $sheet->setCellValue("A{$r}", 'PROFIT BERSIH DRONE BERTUAH (DITRANSFER)');
-        $sheet->setCellValue("F{$r}", "=SUM(F{$b3Start}:F" . ($r - 1) . ')');
-        $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:F{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('065F46'));
-        $sheet->getStyle("A{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFD1FAE5');
-        $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('059669'));
-        $sheet->getRowDimension($r)->setRowHeight(25);
-
-        $rProfitFinalBap = $rProfitBap;
-        if (($ekstra['hutangModalAwal'] ?? 0) > 0) {
-            $rBayarBap = $r + 1;
-            $rSisaBap = $r + 2;
-            $rProfitFinalBap = $rSisaBap;
-            $valBayarBap = ! empty($coordsProfit['cellBayarHutang'])
-                ? "='Rekap Profit & Bon'!{$coordsProfit['cellBayarHutang']}"
-                : -(float) ($ekstra['bayarHutangModal'] ?? 0);
-            foreach ([
-                ['Potongan Rolling Hutang Modal (Sisa Akhir: Rp ' . number_format((float) ($ekstra['hutangModalAkhir'] ?? 0), 0, ',', '.') . ')', $valBayarBap],
-                ['SISA PROFIT BERSIH SETELAH HUTANG MODAL', "=F{$rProfitBap}+F{$rBayarBap}"],
-            ] as $bh) {
-                $r++;
-                $sheet->mergeCells("A{$r}:E{$r}");
-                $sheet->setCellValue("A{$r}", $bh[0]);
-                $sheet->setCellValue("F{$r}", $bh[1]);
-                $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
-                $sheet->getStyle("A{$r}:F{$r}")->getFont()->setBold(true);
-                $sheet->getStyle("A{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFFEF3C7');
-                $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('D97706'));
-                $sheet->getRowDimension($r)->setRowHeight(22);
-            }
-        }
-
-        if (($ekstra['skemaProfitSplit'] ?? Tim::SPLIT_STANDAR) === Tim::SPLIT_CUSTOM) {
-            $pctOwner = (float) ($ekstra['persenSplitOwner'] ?? 50);
-            $pctPengelola = (float) ($ekstra['persenSplitPengelola'] ?? 25);
-            $pctKas = (float) ($ekstra['persenSplitKasUnit'] ?? 25);
-            foreach ([
-                ['Split Owner (' . number_format($pctOwner, 0) . '%)', "=MAX(0,F{$rProfitFinalBap})*({$pctOwner}/100)"],
-                ['Split Pengelola (' . number_format($pctPengelola, 0) . '%)', "=MAX(0,F{$rProfitFinalBap})*({$pctPengelola}/100)"],
-                ['Split Kas Unit (' . number_format($pctKas, 0) . '%)', "=MAX(0,F{$rProfitFinalBap})*({$pctKas}/100)"],
-            ] as $bs) {
-                $r++;
-                $sheet->mergeCells("A{$r}:E{$r}");
-                $sheet->setCellValue("A{$r}", $bs[0]);
-                $sheet->setCellValue("F{$r}", $bs[1]);
-                $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
-                $sheet->getStyle("A{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE0E7FF');
-                $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('6366F1'));
-                $sheet->getRowDimension($r)->setRowHeight(21);
-            }
-        }
-        $r += 2;
-
-        // Tanda Tangan Para Pihak
-        $sheet->setCellValue("B{$r}", 'Made by,');
-        $sheet->setCellValue("E{$r}", 'Approve by,');
-        $sheet->getStyle("B{$r}:E{$r}")->getFont()->setBold(true)->setColor(new Color('64748B'));
-        $sheet->getStyle("B{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("E{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-
-        $namaOwner = trim((string) ($tim?->drone?->nama_pemilik ?? '')) ?: 'Pemilik Unit';
-        $r += 4;
-        $sheet->setCellValue("B{$r}", 'Tiara');
-        $sheet->setCellValue("E{$r}", $namaOwner);
-        $sheet->getStyle("B{$r}:E{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("B{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("E{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-
-        $r++;
-        $sheet->setCellValue("B{$r}", 'Drone Bertuah / Admin');
-        $sheet->setCellValue("E{$r}", 'Owner Unit');
-        $sheet->getStyle("B{$r}:E{$r}")->getFont()->setSize(9)->setColor(new Color('64748B'));
-        $sheet->getStyle("B{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("E{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-
-        // Lebar kolom terukur
-        $sheet->getColumnDimension('A')->setWidth(6);
-        $sheet->getColumnDimension('B')->setWidth(34);
-        $sheet->getColumnDimension('C')->setWidth(14);
-        $sheet->getColumnDimension('D')->setWidth(18);
-        $sheet->getColumnDimension('E')->setWidth(8);
-        $sheet->getColumnDimension('F')->setWidth(24);
-    }
-
-    /**
-     * SHEET 8: Pengajuan Transfer Finance (Siap Bayar untuk Kru, Warung/Kantin, Operasional, & Owner/Split).
-     * Seluruh angka terhubung dengan formula aktif dari Slip Gaji, Ransum & Kantin, dan Rekap Profit & Bon.
-     *
-     * @param  array<string, mixed>  $d
-     * @param  array<string, mixed>  $coordsGaji
-     * @param  array<string, mixed>  $coordsRansum
-     * @param  array<string, mixed>  $coordsProfit
-     */
-    private function susunSheetPengajuanTransfer(
+    private function susunSheetAllRincian(
         Worksheet $sheet,
         array $d,
+        array $coordsOps,
+        array $coordsKasbon,
         array $coordsGaji,
-        array $coordsRansum,
-        array $coordsProfit
-    ): void {
+        array $coordsLampiran
+    ): array {
         $sheet->setShowGridLines(true);
-        $sheet->getPageSetup()->setOrientation(PageSetup::ORIENTATION_LANDSCAPE);
+        $sheet->getPageSetup()->setOrientation(PageSetup::ORIENTATION_PORTRAIT);
         $sheet->getPageSetup()->setFitToWidth(1)->setFitToHeight(0);
 
         $tim = $d['tim'] ?? null;
-        $unitLabel = ($tim?->drone?->nomor_drone ?? 'DRONE BERTUAH') . ' - ' . ($tim?->drone?->tipe_drone ?? 'T50');
-        $namaOwner = trim((string) ($tim?->drone?->nama_pemilik ?? '')) ?: 'Pemilik Unit';
-        $cb = $coordsProfit['cellBiaya'] ?? [];
+        $periode = (string) ($d['labelPeriode'] ?? '');
+        $nomorDrone = $tim?->drone?->nomor_drone ?? 'UNIT';
 
-        $sheet->mergeCells('A1:F1');
-        $sheet->setCellValue('A1', 'PENGAJUAN TRANSFER DANA OPERASIONAL & PROFIT (SIAP BAYAR FINANCE)');
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13)->setColor(new Color('0B2E24'));
+        $sheet->mergeCells('E2:H2');
+        $sheet->setCellValue('C2', 'DRONE BERTUAH');
+        $sheet->setCellValue('E2', 'BAP');
+        $this->gayaTabel($sheet, 'C2:H2', 'C5E0B4', true, '64748B');
+        $sheet->getRowDimension(2)->setRowHeight(24);
 
-        $sheet->mergeCells('A2:F2');
-        $sheet->setCellValue('A2', 'UNIT: ' . $unitLabel . ' | PERIODE: ' . ($d['labelPeriode'] ?? '') . ' — DIRECT LINK ANTAR-SHEET');
-        $sheet->getStyle('A2')->getFont()->setSize(10)->setColor(new Color('5B6C64'))->setBold(true);
+        $this->isiInfoHeaderKlasik($sheet, 'C', 'D', 'E', [
+            ['Jenis Pekerjaan', 'HAMA PENYAKIT VIA DRONE', true],
+            ['SPK No', 'PAB', false],
+            ['Sub', 'DRONE BERTUAH ' . $nomorDrone, false],
+            ['Periode', strtoupper($periode), false],
+            ['Rute', $tim?->distrik?->nama_distrik ?? '-', false],
+        ], 4);
 
-        $headers = [
-            'A4' => 'NO',
-            'B4' => 'KELOMPOK',
-            'C4' => 'PENERIMA TRANSFER',
-            'D4' => 'BANK & NO. REKENING TUJUAN',
-            'E4' => 'NOMINAL TRANSFER (Rp)',
-            'F4' => 'KETERANGAN / SUMBER',
-        ];
-        foreach ($headers as $cell => $text) {
-            $sheet->setCellValue($cell, $text);
+        // Header Kolom (#BDD7EE blue)
+        $sheet->setCellValue('C10', 'Rincian');
+        $sheet->setCellValue('D10', ':');
+        $sheet->getStyle('C10:D10')->getFont()->setBold(true);
+        foreach (['E10' => 'Keterangan', 'F10' => 'Nominal', 'G10' => 'Total', 'H10' => 'Total Seluruh'] as $c => $t) {
+            $sheet->setCellValue($c, $t);
         }
-        $sheet->getStyle('A4:F4')->getFont()->setBold(true)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle('A4:F4')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF0F3D2F');
-        $sheet->getStyle('A4:F4')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getRowDimension(4)->setRowHeight(26);
+        $this->gayaTabel($sheet, 'E10:H10', 'BDD7EE', true, '64748B');
+        $sheet->getRowDimension(10)->setRowHeight(23);
 
-        $r = 5;
-        $no = 1;
-        $subtotals = [];
+        $sumifOps = function (string $kategoriJudul, float $fallback) use ($coordsOps) {
+            if (! empty($coordsOps) && ($coordsOps['t4End'] ?? -1) >= ($coordsOps['t4Start'] ?? 0)) {
+                return "=SUMIF('OPS'!C{$coordsOps['t4Start']}:C{$coordsOps['t4End']},\"{$kategoriJudul}\",'OPS'!E{$coordsOps['t4Start']}:E{$coordsOps['t4End']})";
+            }
 
-        // 1. Gaji Kru & Admin Tim
-        $gStart = $r;
-        foreach ($coordsGaji['slips'] ?? [] as $slip) {
-            $sheet->setCellValue("A{$r}", $no++);
-            $sheet->setCellValue("B{$r}", 'Gaji Kru');
-            $sheet->setCellValue("C{$r}", ucwords(strtolower($slip['jabatan'])) . ' - ' . $slip['nama']);
-            $sheet->setCellValue("D{$r}", $slip['rekening_bank'] ?: '-');
-            $sheet->setCellValue("E{$r}", "=MAX(0,'Slip Gaji'!{$slip['cellGajiBersih']})");
-            $sheet->setCellValue("F{$r}", $slip['gaji_bersih'] < 0 ? 'Defisit Slip (Rp 0)' : 'Sheet 4 - Slip Gaji');
+            return $fallback;
+        };
 
-            $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("E{$r}")->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(21);
-            $r++;
-        }
-        $gEnd = $r - 1;
-        $sheet->mergeCells("A{$r}:D{$r}");
-        $sheet->setCellValue("A{$r}", 'SUBTOTAL TRANSFER GAJI & PREMI KRU');
-        $sheet->setCellValue("E{$r}", $gEnd >= $gStart ? "=SUM(E{$gStart}:E{$gEnd})" : 0);
-        $sheet->setCellValue("F{$r}", 'Cocok dengan Slip Gaji');
-        $sheet->getStyle("E{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:F{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFECFDF5');
-        $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('059669'));
-        $sheet->getRowDimension($r)->setRowHeight(23);
-        $subtotals[] = "E{$r}";
+        // --- BLOK 1: RINCIAN (OPS, Aset, Maintenance, Biaya Khusus, Sparepart, Bon Dana Cash) ---
+        $r = 12;
+        $rOpGroupStart = $r;
+        $rOps = $r;
+        $sheet->setCellValue("E{$r}", 'Operasional');
+        $sheet->setCellValue("F{$r}", ! empty($coordsOps['cellOpsTotal']) ? "='OPS'!{$coordsOps['cellOpsTotal']}" : (float) ($d['totalOperasional'] ?? 0));
         $r++;
 
-        // 2. Pembayaran Warung / Kantin Distrik
-        $vendors = $coordsRansum['vendors'] ?? [];
+        $rAset = $r;
+        $sheet->setCellValue("E{$r}", 'Aset');
+        $sheet->setCellValue("F{$r}", $sumifOps('Aset', (float) ($d['totalAset'] ?? 0)));
+        $r++;
+
+        $rMaint = $r;
+        $sheet->setCellValue("E{$r}", 'Maintenance');
+        $sheet->setCellValue("F{$r}", $sumifOps('Maintenance', (float) ($d['totalMaintenance'] ?? 0)));
+        $r++;
+
+        $cellAngsuran = null;
+        if (($d['totalAngsuranMobil'] ?? 0) > 0) {
+            $cellAngsuran = "F{$r}";
+            $sheet->setCellValue("E{$r}", 'Angsuran Mobil');
+            $sheet->setCellValue("F{$r}", $sumifOps('Angsuran Mobil', (float) $d['totalAngsuranMobil']));
+            $r++;
+        }
+        $cellUjroh = null;
+        if (($d['totalUjroh'] ?? 0) > 0) {
+            $cellUjroh = "F{$r}";
+            $sheet->setCellValue("E{$r}", 'Ujroh');
+            $sheet->setCellValue("F{$r}", $sumifOps('Ujroh', (float) $d['totalUjroh']));
+            $r++;
+        }
+        $cellLainLain = null;
+        if (($d['totalLainLain'] ?? 0) > 0) {
+            $cellLainLain = "F{$r}";
+            $sheet->setCellValue("E{$r}", 'Lain-lain Operasional');
+            $sheet->setCellValue("F{$r}", $sumifOps('Lain Lain', (float) $d['totalLainLain']));
+            $r++;
+        }
+        $rOpGroupEnd = $r - 1;
+        $sheet->setCellValue("G{$rOpGroupStart}", "=SUM(F{$rOpGroupStart}:F{$rOpGroupEnd})");
+        $sheet->getStyle("G{$rOpGroupStart}")->getFont()->setBold(true);
+        $sheet->getStyle("G{$rOpGroupStart}")->getNumberFormat()->setFormatCode('#,##0');
+
+        $rSp = $r;
+        $sheet->setCellValue("E{$r}", 'Sparepart');
+        $sheet->setCellValue("F{$r}", ! empty($coordsOps['cellSpTotal']) ? "='OPS'!{$coordsOps['cellSpTotal']}" : (float) ($d['totalSparepart'] ?? 0));
+        $sheet->setCellValue("G{$r}", "=F{$r}");
+        $sheet->getStyle("G{$r}")->getFont()->setBold(true);
+        $r++;
+
+        $rKb = $r;
+        $sheet->setCellValue("E{$r}", 'Bon Dana Cash Tim Drone');
+        $sheet->setCellValue("F{$r}", ! empty($coordsOps['cellKbTotal']) ? "='OPS'!{$coordsOps['cellKbTotal']}" : (float) ($d['totalKasbonKru'] ?? 0));
+        $sheet->setCellValue("G{$r}", "=F{$r}");
+        $sheet->getStyle("G{$r}")->getFont()->setBold(true);
+        $r++;
+
+        $sheet->getStyle("F{$rOpGroupStart}:G{$rKb}")->getNumberFormat()->setFormatCode('#,##0');
+        $this->gayaTabel($sheet, "E{$rOpGroupStart}:H{$rKb}", 'FFFFFF', false, 'CBD5E1');
+
+        $rRincianTotal = $r;
+        $sheet->setCellValue("E{$r}", 'TOTAL RINCIAN OPERASIONAL & KASBON');
+        $sheet->setCellValue("H{$r}", "=SUM(G{$rOpGroupStart}:G{$rKb})");
+        $this->gayaTabel($sheet, "E{$r}:H{$r}", 'C5E0B4', true, '64748B');
+        $sheet->getStyle("H{$r}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getRowDimension($r)->setRowHeight(23);
+
+        // --- BLOK 2: PEMBAYARAN (Gaji Tim, Enterteint, Bon Kantin, Rental, Mapping/Bonus) ---
+        $r += 2;
+        $sheet->setCellValue("C{$r}", 'Pembayaran');
+        $sheet->setCellValue("D{$r}", ':');
+        $sheet->getStyle("C{$r}:D{$r}")->getFont()->setBold(true);
+
+        $r++;
+        $sheet->setCellValue("E{$r}", 'Gaji Tim :');
+        $sheet->getStyle("E{$r}")->getFont()->setBold(true);
+        $rGajiStart = $r + 1;
+        $slipRefs = $coordsGaji['slips'] ?? [];
+        foreach ($d['daftarSlipKru'] ?? [] as $idxSlip => $slip) {
+            $r++;
+            $labelKru = $slip['is_admin'] ? 'ADM TIARA' : strtoupper($slip['jabatan']) . ' (' . strtoupper((string) $slip['nama']) . ')';
+            $valSlip = ! empty($slipRefs[$idxSlip]['cellGajiBersih'])
+                ? "=MAX(0,'GAJI'!{$slipRefs[$idxSlip]['cellGajiBersih']})"
+                : (float) $slip['gaji_dibayar'];
+            $sheet->setCellValue("E{$r}", $labelKru);
+            $sheet->setCellValue("F{$r}", $valSlip);
+            $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
+        }
+        $rGajiEnd = $r;
+        $r++;
+        $rGajiTotal = $r;
+        $sheet->setCellValue("E{$r}", 'Subtotal Gaji Tim');
+        $sheet->setCellValue("G{$r}", $rGajiEnd >= $rGajiStart ? "=SUM(F{$rGajiStart}:F{$rGajiEnd})" : 0);
+        $this->gayaTabel($sheet, "E{$rGajiStart}:H{$r}", null, false, 'CBD5E1');
+        $sheet->getStyle("E{$r}:G{$r}")->getFont()->setBold(true);
+        $sheet->getStyle("G{$r}")->getNumberFormat()->setFormatCode('#,##0');
+
+        // Enterteint (dihitung langsung dari total realisasi LAMPIRAN * tarif enterteint unit)
+        $r += 2;
+        $sheet->setCellValue("E{$r}", 'ENTERTEINT :');
+        $sheet->getStyle("E{$r}")->getFont()->setBold(true);
+        $r++;
+        $rEntRow = $r;
+        $tarifEnterteintRincian = (float) ($d['biayaEnterteintPerHa'] ?? 10000);
+        $sheet->setCellValue("E{$r}", 'Enterteint bulan ' . strtoupper($periode));
+        $sheet->setCellValue("F{$r}", ! empty($coordsLampiran['cellLuasRealisasi']) ? "='LAMPIRAN'!{$coordsLampiran['cellLuasRealisasi']}*{$tarifEnterteintRincian}" : (float) ($d['totalEnterteint'] ?? 0));
+        $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
+        $r++;
+        $rEntTotal = $r;
+        $sheet->setCellValue("G{$r}", "=F{$rEntRow}");
+        $sheet->getStyle("G{$r}")->getFont()->setBold(true);
+        $sheet->getStyle("G{$r}")->getNumberFormat()->setFormatCode('#,##0');
+        $this->gayaTabel($sheet, "E{$rEntRow}:H{$r}", null, false, 'CBD5E1');
+
+        // Bon Kantin / Ransum (merujuk KASBON! per vendor)
+        $r += 2;
+        $sheet->setCellValue("E{$r}", 'BON KANTIN / RANSUM :');
+        $sheet->getStyle("E{$r}")->getFont()->setBold(true);
+        $rKantinStart = $r + 1;
+        $vendors = $coordsKasbon['vendors'] ?? [];
         if ($vendors !== []) {
-            $vStart = $r;
             foreach ($vendors as $v) {
-                $sheet->setCellValue("A{$r}", $no++);
-                $sheet->setCellValue("B{$r}", 'Warung / Kantin');
-                $sheet->setCellValue("C{$r}", $v['nama_vendor']);
-                $sheet->setCellValue("D{$r}", $v['rekening'] ?: '-');
-                $sheet->setCellValue("E{$r}", "='Ransum & Kantin'!{$v['cellTotal']}");
-                $sheet->setCellValue("F{$r}", 'Sheet 6 - Tagihan Warung');
-
-                $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                $sheet->getStyle("E{$r}")->getNumberFormat()->setFormatCode('#,##0');
-                $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-                $sheet->getRowDimension($r)->setRowHeight(21);
                 $r++;
-            }
-            $vEnd = $r - 1;
-            $sheet->mergeCells("A{$r}:D{$r}");
-            $sheet->setCellValue("A{$r}", 'SUBTOTAL TRANSFER WARUNG & KANTIN');
-            $sheet->setCellValue("E{$r}", "=SUM(E{$vStart}:E{$vEnd})");
-            $sheet->setCellValue("F{$r}", 'Cocok dengan Kantin');
-            $sheet->getStyle("E{$r}")->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle("A{$r}:F{$r}")->getFont()->setBold(true);
-            $sheet->getStyle("A{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFDCFCE7');
-            $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('16A34A'));
-            $sheet->getRowDimension($r)->setRowHeight(23);
-            $subtotals[] = "E{$r}";
-            $r++;
-        }
-
-        // 3. Penggantian Operasional, Transport, Mapping, & Biaya Khusus
-        $posBiayaTransfer = [
-            ['Operasional', 'Operasional Lapangan & BBM Solar', 'operasional'],
-            ['Sparepart', 'Sparepart & Suku Cadang (PI)', 'sparepart'],
-            ['Kasbon Kru', 'Kasbon Tunai Kru', 'kasbon'],
-            ['Rental Mobil', 'Sewa Mobil Operasional', 'rental_mobil'],
-            ['Rental Ketek', 'Sewa Perahu Ketek', 'rental_ketek'],
-            ['Langsir', 'Upah Langsir Pupuk/Pestisida', 'upah_langsir'],
-            ['Enterteint', 'Enterteint & Koordinasi Lapangan', 'enterteint'],
-            ['Bonus Bos', 'Bonus Bos / Enterteint Tambahan', 'bonus_bos'],
-            ['Mapping', 'Klaim Jasa Mapping', 'klaim_mapping'],
-            ['Lain-lain', 'Pengeluaran Lain-lain', 'lain_lain'],
-            ['Angsuran', 'Angsuran Mobil Unit', 'angsuran_mobil'],
-            ['Aset', 'Pengadaan Aset Unit', 'aset'],
-            ['Maintenance', 'Maintenance / Servis Unit', 'maintenance'],
-            ['Ujroh', 'Ujroh / Fee Koordinasi', 'ujroh'],
-        ];
-        if ($vendors === [] && ! empty($cb['ransum'])) {
-            $posBiayaTransfer[] = ['Ransum/Kantin', 'Bon Ransum & Konsumsi Tim', 'ransum'];
-        }
-
-        $oStart = $r;
-        $adaPosOps = false;
-        foreach ($posBiayaTransfer as $pos) {
-            $keyPos = $pos[2];
-            if (empty($cb[$keyPos])) {
-                continue;
-            }
-            $adaPosOps = true;
-            $sheet->setCellValue("A{$r}", $no++);
-            $sheet->setCellValue("B{$r}", $pos[0]);
-            $sheet->setCellValue("C{$r}", $pos[1]);
-            $sheet->setCellValue("D{$r}", '-');
-            $sheet->setCellValue("E{$r}", "='Rekap Profit & Bon'!{$cb[$keyPos]}");
-            $sheet->setCellValue("F{$r}", 'Sheet 2 - Rekap Profit & Bon');
-
-            $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("E{$r}")->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(21);
-            $r++;
-        }
-        if ($adaPosOps) {
-            $oEnd = $r - 1;
-            $sheet->mergeCells("A{$r}:D{$r}");
-            $sheet->setCellValue("A{$r}", 'SUBTOTAL PENGAJUAN BIAYA OPERASIONAL, TRANSPORT & MAPPING');
-            $sheet->setCellValue("E{$r}", "=SUM(E{$oStart}:E{$oEnd})");
-            $sheet->setCellValue("F{$r}", 'Pengeluaran Unit');
-            $sheet->getStyle("E{$r}")->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle("A{$r}:F{$r}")->getFont()->setBold(true);
-            $sheet->getStyle("A{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFE0E7FF');
-            $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('1E3A8A'));
-            $sheet->getRowDimension($r)->setRowHeight(23);
-            $subtotals[] = "E{$r}";
-            $r++;
-        }
-
-        // 4. Transfer Sisa Profit Bersih (Owner atau Profit Split)
-        $pStart = $r;
-        if (($d['skemaProfitSplit'] ?? Tim::SPLIT_STANDAR) === Tim::SPLIT_CUSTOM && ! empty($coordsProfit['splitCoords'])) {
-            $sc = $coordsProfit['splitCoords'];
-            $splitBaris = [
-                ['Profit Split', "Owner Unit ({$namaOwner})", $sc['owner']],
-                ['Profit Split', 'Pengelola / Kepala Lapangan', $sc['pengelola']],
-                ['Profit Split', 'Cadangan Kas Unit', $sc['kas']],
-            ];
-            foreach ($splitBaris as $sb) {
-                $sheet->setCellValue("A{$r}", $no++);
-                $sheet->setCellValue("B{$r}", $sb[0]);
-                $sheet->setCellValue("C{$r}", $sb[1]);
-                $sheet->setCellValue("D{$r}", '-');
-                $sheet->setCellValue("E{$r}", "='Rekap Profit & Bon'!{$sb[2]}");
-                $sheet->setCellValue("F{$r}", 'Pembagian Profit Bersih');
-                $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                $sheet->getStyle("E{$r}")->getNumberFormat()->setFormatCode('#,##0');
-                $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-                $sheet->getRowDimension($r)->setRowHeight(21);
-                $r++;
+                $sheet->setCellValue("E{$r}", 'Bon ' . $v['nama_vendor']);
+                $sheet->setCellValue("F{$r}", "='KASBON'!{$v['cellTotal']}");
+                $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
             }
         } else {
-            $profitCoord = $coordsProfit['cellProfitFinal'] ?? 'B15';
-            $sheet->setCellValue("A{$r}", $no++);
-            $sheet->setCellValue("B{$r}", 'Profit Unit');
-            $sheet->setCellValue("C{$r}", 'Transfer Sisa Profit Bersih ke Owner (' . $namaOwner . ')');
-            $sheet->setCellValue("D{$r}", '-');
-            $sheet->setCellValue("E{$r}", "=MAX(0,'Rekap Profit & Bon'!{$profitCoord})");
-            $sheet->setCellValue("F{$r}", 'Sisa Laba Bersih');
-            $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("E{$r}")->getNumberFormat()->setFormatCode('#,##0');
-            $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            $sheet->getRowDimension($r)->setRowHeight(21);
             $r++;
+            $sheet->setCellValue("E{$r}", 'Bon Ransum & Kantin');
+            $sheet->setCellValue("F{$r}", (float) ($d['totalRansumKantin'] ?? 0));
+            $sheet->getStyle("F{$r}")->getNumberFormat()->setFormatCode('#,##0');
         }
-        $pEnd = $r - 1;
-        $sheet->mergeCells("A{$r}:D{$r}");
-        $sheet->setCellValue("A{$r}", 'SUBTOTAL TRANSFER PROFIT BERSIH');
-        $sheet->setCellValue("E{$r}", "=SUM(E{$pStart}:E{$pEnd})");
-        $sheet->setCellValue("F{$r}", 'Profit Siap Transfer');
-        $sheet->getStyle("E{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:F{$r}")->getFont()->setBold(true);
-        $sheet->getStyle("A{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFFEF3C7');
-        $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('D97706'));
-        $sheet->getRowDimension($r)->setRowHeight(23);
-        $subtotals[] = "E{$r}";
+        $rKantinEnd = $r;
+        $r++;
+        $rKantinTotal = $r;
+        $sheet->setCellValue("E{$r}", 'Subtotal Bon Kantin');
+        $sheet->setCellValue("G{$r}", "=SUM(F{$rKantinStart}:F{$rKantinEnd})");
+        $this->gayaTabel($sheet, "E{$rKantinStart}:H{$r}", null, false, 'CBD5E1');
+        $sheet->getStyle("E{$r}:G{$r}")->getFont()->setBold(true);
+        $sheet->getStyle("G{$r}")->getNumberFormat()->setFormatCode('#,##0');
+
+        // Rental Mobil, Rental Ketek, Upah Langsir
         $r += 2;
+        $rRentalMobil = $r;
+        $sheet->setCellValue("E{$r}", 'RENTAL MOBIL');
+        $sheet->setCellValue("F{$r}", $sumifOps('Rental Mobil', (float) ($d['totalRentalMobil'] ?? 0)));
+        $r++;
+        $rRentalKetek = $r;
+        $sheet->setCellValue("E{$r}", 'RENTAL KETEK');
+        $sheet->setCellValue("F{$r}", $sumifOps('Rental Ketek', (float) ($d['totalRentalKetek'] ?? 0)));
+        $r++;
+        $rUpahLangsir = $r;
+        $sheet->setCellValue("E{$r}", 'UPAH LANGSIR');
+        $sheet->setCellValue("F{$r}", $sumifOps('Upah Langsir', (float) ($d['totalUpahLangsir'] ?? 0)));
+        $r++;
+        $rRentalTotal = $r;
+        $sheet->setCellValue("E{$r}", 'Subtotal Rental & Langsir');
+        $sheet->setCellValue("G{$r}", "=SUM(F{$rRentalMobil}:F{$rUpahLangsir})");
+        $this->gayaTabel($sheet, "E{$rRentalMobil}:H{$r}", null, false, 'CBD5E1');
+        $sheet->getStyle("F{$rRentalMobil}:G{$r}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("E{$r}:G{$r}")->getFont()->setBold(true);
 
-        // Grand Total Pengajuan
-        $sheet->mergeCells("A{$r}:D{$r}");
-        $sheet->setCellValue("A{$r}", 'TOTAL PENGAJUAN TRANSFER DANA KELUAR');
-        $sheet->setCellValue("E{$r}", $subtotals !== [] ? '=' . implode('+', $subtotals) : 0);
-        $sheet->setCellValue("F{$r}", 'Siap Otorisasi Finance');
-        $sheet->getStyle("E{$r}")->getNumberFormat()->setFormatCode('#,##0');
-        $sheet->getStyle("A{$r}:F{$r}")->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle("A{$r}:F{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FF0F3D2F');
-        $sheet->getStyle("A{$r}:F{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('059669'));
-        $sheet->getRowDimension($r)->setRowHeight(26);
+        // Pos Tambahan bila > 0 (Mapping, Bonus Bos, Bon Pribadi)
+        $extraSumTerms = [];
+        $cellMapping = null;
+        if (($d['totalKlaimMapping'] ?? 0) > 0) {
+            $r += 2;
+            $cellMapping = "F{$r}";
+            $sheet->setCellValue("E{$r}", 'Klaim Jasa Mapping');
+            $sheet->setCellValue("F{$r}", ! empty($coordsLampiran['cellTotalMapping']) ? "='LAMPIRAN'!{$coordsLampiran['cellTotalMapping']}" : (float) $d['totalKlaimMapping']);
+            $sheet->setCellValue("G{$r}", "=F{$r}");
+            $this->gayaTabel($sheet, "E{$r}:H{$r}", null, true, 'CBD5E1');
+            $sheet->getStyle("F{$r}:G{$r}")->getNumberFormat()->setFormatCode('#,##0');
+            $extraSumTerms[] = "G{$r}";
+        }
+        $cellBonusBos = null;
+        if (($d['totalBonusBos'] ?? 0) > 0) {
+            $r++;
+            $cellBonusBos = "F{$r}";
+            $tarifBonusBos = (float) ($d['tarifBonusBosPerHa'] ?? 0);
+            $sheet->setCellValue("E{$r}", 'Bonus Bos / Enterteint Tambahan');
+            $sheet->setCellValue("F{$r}", ! empty($coordsLampiran['cellLuasRealisasi']) ? "='LAMPIRAN'!{$coordsLampiran['cellLuasRealisasi']}*{$tarifBonusBos}" : (float) $d['totalBonusBos']);
+            $sheet->setCellValue("G{$r}", "=F{$r}");
+            $this->gayaTabel($sheet, "E{$r}:H{$r}", null, true, 'CBD5E1');
+            $sheet->getStyle("F{$r}:G{$r}")->getNumberFormat()->setFormatCode('#,##0');
+            $extraSumTerms[] = "G{$r}";
+        }
+        $cellBonPribadi = null;
+        if (($d['totalBonPribadi'] ?? 0) > 0) {
+            $r++;
+            $cellBonPribadi = "F{$r}";
+            $sheet->setCellValue("E{$r}", 'Bon Pribadi Owner');
+            $sheet->setCellValue("F{$r}", $sumifOps('Bon Pribadi', (float) $d['totalBonPribadi']));
+            $sheet->setCellValue("G{$r}", "=F{$r}");
+            $this->gayaTabel($sheet, "E{$r}:H{$r}", null, true, 'CBD5E1');
+            $sheet->getStyle("F{$r}:G{$r}")->getNumberFormat()->setFormatCode('#,##0');
+            $extraSumTerms[] = "G{$r}";
+        }
 
-        $sheet->getColumnDimension('A')->setWidth(6);
-        $sheet->getColumnDimension('B')->setWidth(18);
-        $sheet->getColumnDimension('C')->setWidth(42);
-        $sheet->getColumnDimension('D')->setWidth(28);
-        $sheet->getColumnDimension('E')->setWidth(22);
-        $sheet->getColumnDimension('F')->setWidth(26);
+        $r += 2;
+        $rBayarTotal = $r;
+        $sheet->mergeCells("E{$r}:G{$r}");
+        $sheet->setCellValue("E{$r}", 'TOTAL PEMBAYARAN');
+        $bayarParts = ["G{$rGajiTotal}", "G{$rKantinTotal}", "G{$rRentalTotal}", "G{$rEntTotal}"];
+        foreach ($extraSumTerms as $et) {
+            $bayarParts[] = $et;
+        }
+        $sheet->setCellValue("H{$r}", '=' . implode('+', $bayarParts));
+        $this->gayaTabel($sheet, "E{$r}:H{$r}", 'C5E0B4', true, '64748B');
+        $sheet->getStyle("H{$r}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getRowDimension($r)->setRowHeight(23);
+
+        // --- BLOK 3: REKAP AKHIR BERWARNA (Persis ALL RINCIAN R51-R55) ---
+        $r += 2;
+        $rHas = $r;
+        $rOpsR = $r + 1;
+        $rBay = $r + 2;
+        $rEntR = $r + 3;
+        $rProf = $r + 4;
+
+        $sheet->setCellValue("E{$rHas}", 'HASIL');
+        $sheet->setCellValue("F{$rHas}", (($d['totalNilaiMapping'] ?? 0) > 0) ? "='ALL'!F24+'ALL'!G26" : "='ALL'!F24");
+        $this->gayaTabel($sheet, "E{$rHas}:F{$rHas}", 'B5C6E8', true, '64748B');
+
+        $sheet->setCellValue("E{$rOpsR}", 'Operasional & Bon Dana Cash');
+        $sheet->setCellValue("F{$rOpsR}", "=H{$rRincianTotal}");
+        $this->gayaTabel($sheet, "E{$rOpsR}:F{$rOpsR}", 'FFE699', true, '64748B');
+
+        $bayaranExEnt = ["G{$rGajiTotal}", "G{$rKantinTotal}", "G{$rRentalTotal}"];
+        foreach ($extraSumTerms as $et) {
+            $bayaranExEnt[] = $et;
+        }
+        $sheet->setCellValue("E{$rBay}", 'BAYARAN');
+        $sheet->setCellValue("F{$rBay}", '=' . implode('+', $bayaranExEnt));
+        $this->gayaTabel($sheet, "E{$rBay}:F{$rBay}", 'F4B184', true, '64748B');
+
+        $sheet->setCellValue("E{$rEntR}", 'ENTERTEINT');
+        $sheet->setCellValue("F{$rEntR}", "=G{$rEntTotal}");
+        $this->gayaTabel($sheet, "E{$rEntR}:F{$rEntR}", 'EDEDED', true, '64748B');
+
+        $sheet->setCellValue("E{$rProf}", 'PROFIT');
+        $sheet->setCellValue("F{$rProf}", "=F{$rHas}-F{$rOpsR}-F{$rBay}-F{$rEntR}");
+        $this->gayaTabel($sheet, "E{$rProf}:F{$rProf}", 'A9D18E', true, '64748B');
+        $sheet->getStyle("F{$rHas}:F{$rProf}")->getNumberFormat()->setFormatCode('#,##0');
+
+        $sheet->setCellValue('E' . ($rProf + 2), 'Noted :');
+        $sheet->getStyle('E' . ($rProf + 2))->getFont()->setBold(true);
+        $sheet->setCellValue('F' . ($rProf + 5), 'Made by,');
+        $sheet->setCellValue('F' . ($rProf + 9), 'Tiara');
+        $sheet->getStyle('F' . ($rProf + 9))->getFont()->setBold(true);
+
+        foreach (['A' => 4, 'B' => 4, 'C' => 20, 'D' => 2, 'E' => 42, 'F' => 20, 'G' => 20, 'H' => 22] as $col => $w) {
+            $sheet->getColumnDimension($col)->setWidth($w);
+        }
+
+        return [
+            'cellOps' => "F{$rOps}",
+            'cellAset' => "F{$rAset}",
+            'cellMaintenance' => "F{$rMaint}",
+            'cellAngsuran' => $cellAngsuran,
+            'cellUjroh' => $cellUjroh,
+            'cellLainLain' => $cellLainLain,
+            'cellSparepart' => "F{$rSp}",
+            'cellKasbon' => "F{$rKb}",
+            'cellRincianOps' => "H{$rRincianTotal}",
+            'cellGaji' => "G{$rGajiTotal}",
+            'cellEnterteint' => "G{$rEntTotal}",
+            'cellKantin' => "G{$rKantinTotal}",
+            'cellRentalMobil' => "F{$rRentalMobil}",
+            'cellRentalKetek' => "F{$rRentalKetek}",
+            'cellUpahLangsir' => "F{$rUpahLangsir}",
+            'cellRental' => "G{$rRentalTotal}",
+            'cellMapping' => $cellMapping,
+            'cellBonusBos' => $cellBonusBos,
+            'cellBonPribadi' => $cellBonPribadi,
+            'cellTotalBayar' => "H{$rBayarTotal}",
+            'cellProfit' => "F{$rProf}",
+        ];
     }
 
     /**
-     * SHEET KONDISIONAL: Kartu Rolling Hutang Modal Unit Drone.
-     *
-     * @param  array<string, mixed>  $d
-     * @param  array<string, mixed>  $coordsProfit
+     * SHEET 9: PENGAJUAN (Format Rekap Pengajuan Transfer Finance dari ALL RINCIAN & ALL).
      */
-    private function susunSheetHutangModal(Worksheet $sheet, array $d, array $coordsProfit): void
+    private function susunSheetPengajuan(
+        Worksheet $sheet,
+        array $d,
+        array $coordsAllRincian,
+        array $coordsAll
+    ): void {
+        $sheet->setShowGridLines(true);
+        $sheet->getPageSetup()->setOrientation(PageSetup::ORIENTATION_PORTRAIT);
+        $sheet->getPageSetup()->setFitToWidth(1)->setFitToHeight(0);
+
+        $tim = $d['tim'] ?? null;
+        $nomorDrone = $tim?->drone?->nomor_drone ?? 'UNIT';
+        $namaOwner = trim((string) ($tim?->drone?->nama_pemilik ?? '')) ?: 'PEMILIK UNIT';
+
+        $sheet->mergeCells('B2:D3');
+        $sheet->setCellValue('B2', 'REKAP PEMBAYARAN DRONE ' . $nomorDrone . ' (' . strtoupper($namaOwner) . ')');
+        $sheet->getStyle('B2')->getFont()->setBold(true)->setSize(12)->setColor(new Color('0B2E24'));
+
+        foreach (['B5' => 'KETERANGAN', 'C5' => 'NOMINAL', 'D5' => 'KETERANGAN2'] as $c => $t) {
+            $sheet->setCellValue($c, $t);
+        }
+        $this->gayaTabel($sheet, 'B5:D5', 'E2F0D9', true, '64748B');
+        $sheet->getStyle('C5')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getRowDimension(5)->setRowHeight(23);
+
+        $vendorRekList = [];
+        foreach ($d['rekapVendorKantin'] ?? [] as $vk) {
+            $rek = trim((string) ($vk['bank_vendor'] ?? '') . ' ' . (string) ($vk['no_rekening_vendor'] ?? ''));
+            $vendorRekList[] = $vk['nama_vendor'] . ($rek !== '' ? " ({$rek})" : '');
+        }
+        $ketKantin = $vendorRekList !== [] ? implode('; ', $vendorRekList) : 'Transfer Warung / Kantin';
+
+        $rows = [
+            ['GAJI TIM ' . $nomorDrone, ! empty($coordsAllRincian['cellGaji']) ? "='ALL RINCIAN'!{$coordsAllRincian['cellGaji']}" : (float) ($d['totalGajiTim'] ?? 0), 'Gaji Bersih Kru & Admin'],
+            ['ENTERTEINT', ! empty($coordsAllRincian['cellEnterteint']) ? "='ALL RINCIAN'!{$coordsAllRincian['cellEnterteint']}" : (float) ($d['totalEnterteint'] ?? 0), 'Koordinasi Lapangan'],
+            ['BON KANTIN', ! empty($coordsAllRincian['cellKantin']) ? "='ALL RINCIAN'!{$coordsAllRincian['cellKantin']}" : (float) ($d['totalRansumKantin'] ?? 0), $ketKantin],
+            ['RENTAL', ! empty($coordsAllRincian['cellRental']) ? "='ALL RINCIAN'!{$coordsAllRincian['cellRental']}" : (float) (($d['totalRentalMobil'] ?? 0) + ($d['totalRentalKetek'] ?? 0) + ($d['totalUpahLangsir'] ?? 0)), 'Rental Mobil, Ketek & Langsir'],
+            ['OPERASIONAL', ! empty($coordsAllRincian['cellRincianOps']) ? "='ALL RINCIAN'!{$coordsAllRincian['cellRincianOps']}" : (float) ($d['totalRincian'] ?? 0), 'Operasional, BBM, Sparepart & Kasbon'],
+        ];
+
+        if (($d['totalKlaimMapping'] ?? 0) > 0 && ! empty($coordsAllRincian['cellMapping'])) {
+            $rows[] = ['KLAIM JASA MAPPING', "='ALL RINCIAN'!{$coordsAllRincian['cellMapping']}", 'Payment Mapping'];
+        }
+        if (($d['totalBonusBos'] ?? 0) > 0 && ! empty($coordsAllRincian['cellBonusBos'])) {
+            $rows[] = ['BONUS BOS', "='ALL RINCIAN'!{$coordsAllRincian['cellBonusBos']}", 'Bonus Lapangan'];
+        }
+
+        if (($d['skemaProfitSplit'] ?? Tim::SPLIT_STANDAR) === Tim::SPLIT_CUSTOM && ! empty($coordsAll['splitCoords'])) {
+            $sc = $coordsAll['splitCoords'];
+            $rows[] = ['PROFIT SPLIT OWNER (' . strtoupper($namaOwner) . ')', "='ALL'!{$sc['owner']}", 'Bagian Owner'];
+            $rows[] = ['PROFIT SPLIT PENGELOLA', "='ALL'!{$sc['pengelola']}", 'Bagian Pengelola Lapangan'];
+            $rows[] = ['PROFIT SPLIT KAS UNIT', "='ALL'!{$sc['kas']}", 'Cadangan Kas Unit'];
+        } elseif (! empty($coordsAll['cellProfitFinal'])) {
+            $rows[] = ['PROFIT ' . $nomorDrone . ' (' . strtoupper($namaOwner) . ')', "=MAX(0,'ALL'!{$coordsAll['cellProfitFinal']})", 'Sisa Profit Bersih Unit'];
+        }
+
+        $r = 6;
+        $rStart = 6;
+        foreach ($rows as $row) {
+            $sheet->setCellValue("B{$r}", $row[0]);
+            $sheet->setCellValue("C{$r}", $row[1]);
+            $sheet->setCellValue("D{$r}", $row[2]);
+            $sheet->getStyle("C{$r}")->getNumberFormat()->setFormatCode('#,##0');
+            $this->gayaTabel($sheet, "B{$r}:D{$r}", 'FFFFFF', true, 'CBD5E1');
+            $sheet->getStyle("D{$r}")->getFont()->setBold(false);
+            $sheet->getRowDimension($r)->setRowHeight(22);
+            $r += 2;
+        }
+
+        $rGrand = $r + 1;
+        $sheet->setCellValue("B{$rGrand}", '*GRANDTOTAL');
+        $sheet->setCellValue("C{$rGrand}", "=SUM(C{$rStart}:C" . ($rGrand - 1) . ')');
+        $sheet->setCellValue("D{$rGrand}", 'Total Pengajuan Transfer (' . strtoupper((string) ($d['labelPeriode'] ?? '')) . ')');
+        $this->gayaTabel($sheet, "B{$rGrand}:D{$rGrand}", 'FFFF00', true, '64748B');
+        $sheet->getStyle("C{$rGrand}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getRowDimension($rGrand)->setRowHeight(25);
+
+        foreach (['A' => 5, 'B' => 38, 'C' => 24, 'D' => 44] as $col => $w) {
+            $sheet->getColumnDimension($col)->setWidth($w);
+        }
+    }
+
+    /**
+     * SHEET 4 (Kondisional): HUTANG MODAL (Kartu Rolling Hutang Modal Unit Drone).
+     */
+    private function susunSheetHutangModal(Worksheet $sheet, array $d, array $coordsAll): void
     {
         $sheet->setShowGridLines(true);
         $sheet->getPageSetup()->setFitToWidth(1)->setFitToHeight(0);
 
         $tim = $d['tim'] ?? null;
-        $unitLabel = ($tim?->drone?->nomor_drone ?? 'DRONE OPERASIONAL') . (! empty($tim?->drone?->nama_drone) ? ' · ' . $tim->drone->nama_drone : '');
+        $nomorDrone = $tim?->drone?->nomor_drone ?? 'UNIT';
+        $periode = (string) ($d['labelPeriode'] ?? '');
 
-        $sheet->mergeCells('A1:D1');
-        $sheet->setCellValue('A1', 'KARTU ROLLING HUTANG MODAL UNIT DRONE');
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14)->setColor(new Color('0B2E24'));
+        $sheet->setCellValue('B2', 'DRONE BERTUAH');
+        $sheet->setCellValue('D2', 'HUTANG MODAL');
+        $sheet->getStyle('B2:D2')->getFont()->setBold(true)->setSize(12)->setColor(new Color('0B2E24'));
 
-        $sheet->mergeCells('A2:D2');
-        $sheet->setCellValue('A2', 'UNIT: ' . $unitLabel . ' | PERIODE: ' . ($d['labelPeriode'] ?? '-'));
-        $sheet->getStyle('A2')->getFont()->setSize(10)->setColor(new Color('5B6C64'))->setBold(true);
+        $this->isiInfoHeaderKlasik($sheet, 'B', 'C', 'D', [
+            ['Jenis Pekerjaan', 'HAMA PENYAKIT VIA DRONE', true],
+            ['SPK No', 'PAB', false],
+            ['Sub', 'DRONE BERTUAH ' . $nomorDrone, false],
+            ['Periode', strtoupper($periode), false],
+            ['Tipe', $tim?->drone?->tipe_drone ?? '-', false],
+        ], 4);
 
-        $sheet->mergeCells('A4:D4');
-        $sheet->setCellValue('A4', 'MUTASI PELUNASAN HUTANG MODAL TERHADAP PROFIT BERSIH');
-        $sheet->getStyle('A4')->getFont()->setBold(true)->setSize(11)->setColor(new Color('FFFFFF'));
-        $sheet->getStyle('A4')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFB45309');
-        $sheet->getRowDimension(4)->setRowHeight(25);
+        $cellProfit = $coordsAll['cellProfitBersih'] ?? null;
+        $cellHutangAwal = $coordsAll['cellHutangAwal'] ?? null;
+        $cellBayarHutang = $coordsAll['cellBayarHutang'] ?? null;
+        $cellHutangAkhir = $coordsAll['cellHutangAkhir'] ?? null;
 
-        $cellProfit = $coordsProfit['cellProfitBersih'] ?? null;
-        $cellHutangAwal = $coordsProfit['cellHutangAwal'] ?? null;
-        $cellBayarHutang = $coordsProfit['cellBayarHutang'] ?? null;
-        $cellHutangAkhir = $coordsProfit['cellHutangAkhir'] ?? null;
+        $rHdr = 10;
+        $sheet->mergeCells("B{$rHdr}:E{$rHdr}");
+        $sheet->setCellValue("B{$rHdr}", 'KARTU ROLLING HUTANG MODAL UNIT');
+        $this->gayaTabel($sheet, "B{$rHdr}:E{$rHdr}", 'C5E0B4', true, '64748B');
 
         $rows = [
-            ['Saldo Hutang Modal Awal Periode', $cellHutangAwal ? "=ABS('Rekap Profit & Bon'!{$cellHutangAwal})" : (float) ($d['hutangModalAwal'] ?? 0), 'Kewajiban Awal Bulan', 'FFFFFF'],
-            ['Profit Bersih Unit Sebelum Potong Hutang Modal', $cellProfit ? "='Rekap Profit & Bon'!{$cellProfit}" : (float) ($d['profitBersihDrone'] ?? 0), 'Dari Sheet Rekap Profit & Bon', 'FFF8FAFC'],
-            ['Pemotongan / Pelunasan Hutang Modal Bulan Ini', $cellBayarHutang ? "='Rekap Profit & Bon'!{$cellBayarHutang}" : -(float) ($d['bayarHutangModal'] ?? 0), 'Otomatis Saat Profit > 0', 'FFFEF3C7'],
-            ['SISA SALDO HUTANG MODAL AKHIR PERIODE', $cellHutangAkhir ? "='Rekap Profit & Bon'!{$cellHutangAkhir}" : '=B5+B7', 'Dibawa Roll-Over Bulan Berikutnya', 'FFFEE2E2'],
-            ['SISA PROFIT BERSIH SETELAH HUTANG MODAL', '=B6+B7', 'Net Profit Final Dibagikan', 'FFD1FAE5'],
-            ['STATUS KEWAJIBAN HUTANG MODAL', '=IF(B8<=0,"LUNAS / TIDAK ADA TUNGGAKAN","ROLL-OVER KE BULAN DEPAN")', 'Status Closing', 'FFE0E7FF'],
+            ['Saldo Hutang Modal Awal Periode', $cellHutangAwal ? "=ABS('ALL'!{$cellHutangAwal})" : (float) ($d['hutangModalAwal'] ?? 0), 'Kewajiban Awal Bulan', 'FFFFFF'],
+            ['Profit Bersih Unit Sebelum Potong Hutang', $cellProfit ? "='ALL'!{$cellProfit}" : (float) ($d['profitBersihDrone'] ?? 0), 'Dari Sheet ALL', 'F8FAFC'],
+            ['Pelunasan Hutang Modal Bulan Ini', $cellBayarHutang ? "='ALL'!{$cellBayarHutang}" : -(float) ($d['bayarHutangModal'] ?? 0), 'Otomatis Saat Profit > 0', 'FEF3C7'],
+            ['SISA SALDO HUTANG MODAL AKHIR', $cellHutangAkhir ? "='ALL'!{$cellHutangAkhir}" : '=D11+D13', 'Dibawa Roll-Over Bulan Depan', 'FEE2E2'],
+            ['SISA PROFIT BERSIH SETELAH HUTANG MODAL', '=D12+D13', 'Net Profit Final Dibagikan', 'E2F0D9'],
+            ['STATUS KEWAJIBAN HUTANG MODAL', '=IF(D14<=0,"LUNAS / TIDAK ADA TUNGGAKAN","ROLL-OVER KE BULAN DEPAN")', 'Status Closing', 'E0E7FF'],
         ];
 
-        $r = 5;
+        $r = 11;
         foreach ($rows as $row) {
-            $sheet->setCellValue("A{$r}", $row[0]);
-            $sheet->setCellValue("B{$r}", $row[1]);
-            $sheet->setCellValue("C{$r}", $r === 10 ? '-' : 'Rp');
-            $sheet->setCellValue("D{$r}", $row[2]);
-
-            if ($r < 10) {
-                $sheet->getStyle("B{$r}")->getNumberFormat()->setFormatCode('#,##0');
-            } else {
-                $sheet->getStyle("B{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->setCellValue("B{$r}", $row[0]);
+            $sheet->setCellValue("C{$r}", ':');
+            $sheet->setCellValue("D{$r}", $row[1]);
+            $sheet->setCellValue("E{$r}", $row[2]);
+            if ($r < 16) {
+                $sheet->getStyle("D{$r}")->getNumberFormat()->setFormatCode('#,##0');
             }
-            $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("A{$r}:D{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($row[3]);
-            $sheet->getStyle("A{$r}:D{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->setColor(new Color('CBD5E1'));
-            if ($r >= 7) {
-                $sheet->getStyle("A{$r}:D{$r}")->getFont()->setBold(true);
-            }
-            $sheet->getRowDimension($r)->setRowHeight(23);
+            $this->gayaTabel($sheet, "B{$r}:E{$r}", $row[3], $r >= 13, 'CBD5E1');
+            $sheet->getRowDimension($r)->setRowHeight(22);
             $r++;
         }
 
-        $sheet->getColumnDimension('A')->setWidth(46);
-        $sheet->getColumnDimension('B')->setWidth(24);
-        $sheet->getColumnDimension('C')->setWidth(8);
-        $sheet->getColumnDimension('D')->setWidth(32);
+        foreach (['A' => 4, 'B' => 42, 'C' => 2, 'D' => 26, 'E' => 30] as $col => $w) {
+            $sheet->getColumnDimension($col)->setWidth($w);
+        }
     }
 }

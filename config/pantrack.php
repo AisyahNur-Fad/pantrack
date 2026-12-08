@@ -30,16 +30,18 @@ return [
         [
             'judul' => 'Operasional',
             'item' => [
-                ['label' => 'SPK', 'route' => 'spk.index', 'pola' => 'spk.*', 'ikon' => 'bi-file-earmark-text', 'peran' => [Peran::ADMIN, Peran::PEKERJA_LAPANGAN, Peran::KEPALA_LAPANGAN, Peran::ATASAN]],
-                ['label' => 'Laporan Realisasi', 'route' => 'realisasi.index', 'pola' => 'realisasi.*', 'ikon' => 'bi-clipboard2-data', 'peran' => [Peran::PEKERJA_LAPANGAN, Peran::KEPALA_LAPANGAN, Peran::ATASAN]],
-                ['label' => 'Monitoring BBM', 'route' => 'bbm.index', 'pola' => 'bbm.*', 'ikon' => 'bi-fuel-pump', 'peran' => [Peran::ADMIN, Peran::KEPALA_LAPANGAN, Peran::PEKERJA_LAPANGAN, Peran::ATASAN]],
+                ['label' => 'SPK', 'route' => 'spk.index', 'pola' => 'spk.*', 'ikon' => 'bi-file-earmark-text', 'peran' => [Peran::ADMIN, Peran::PEKERJA_LAPANGAN, Peran::KEPALA_LAPANGAN]],
+                ['label' => 'Laporan Realisasi', 'route' => 'realisasi.index', 'pola' => 'realisasi.*', 'ikon' => 'bi-clipboard2-data', 'peran' => [Peran::PEKERJA_LAPANGAN, Peran::KEPALA_LAPANGAN]],
+                ['label' => 'Monitoring BBM', 'route' => 'bbm.index', 'pola' => 'bbm.*', 'ikon' => 'bi-fuel-pump', 'peran' => [Peran::ADMIN, Peran::KEPALA_LAPANGAN, Peran::PEKERJA_LAPANGAN]],
             ],
         ],
         [
             'judul' => 'Laporan & Keuangan',
             'item' => [
-                ['label' => 'Keuangan Unit Drone', 'route' => 'keuangan.index', 'pola' => 'keuangan.*', 'ikon' => 'bi-wallet2', 'peran' => [Peran::ADMIN, Peran::ATASAN]],
-                ['label' => 'Laporan Operasional', 'route' => 'ekspor.index', 'pola' => 'ekspor.*', 'ikon' => 'bi-file-earmark-bar-graph', 'peran' => [Peran::ADMIN, Peran::ATASAN]],
+                ['label' => 'Keuangan Unit Drone', 'route' => 'keuangan.index', 'pola' => 'keuangan.*', 'ikon' => 'bi-wallet2', 'peran' => [Peran::ADMIN]],
+                ['label' => 'Laporan Operasional', 'route' => 'ekspor.index', 'pola' => 'ekspor.*', 'ikon' => 'bi-file-earmark-bar-graph', 'peran' => [Peran::ADMIN]],
+                ['label' => 'Cek Lampiran', 'route' => 'lampiran.cek', 'pola' => 'lampiran.*', 'ikon' => 'bi-clipboard2-check', 'peran' => [Peran::ATASAN]],
+                ['label' => 'Laporan & Persetujuan', 'route' => 'atasan.laporan.index', 'pola' => 'atasan.laporan.*', 'ikon' => 'bi-file-earmark-check', 'peran' => [Peran::ATASAN]],
             ],
         ],
         [

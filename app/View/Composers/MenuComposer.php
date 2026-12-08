@@ -2,6 +2,7 @@
 
 namespace App\View\Composers;
 
+use App\Models\EksporLaporan;
 use App\Models\LaporanRealisasi;
 use App\Models\Spk;
 use App\Models\TransaksiBbm;
@@ -39,6 +40,10 @@ class MenuComposer
 
             if ($pengguna->adalahAdmin()) {
                 $badges['bbm.index'] = TransaksiBbm::where('status_verifikasi', TransaksiBbm::MENUNGGU_PEMERIKSAAN)->count();
+            }
+
+            if ($pengguna->adalahAtasan()) {
+                $badges['atasan.laporan.index'] = EksporLaporan::where('status_persetujuan', EksporLaporan::STATUS_MENUNGGU)->count();
             }
         }
 

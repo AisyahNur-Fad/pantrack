@@ -765,8 +765,8 @@ class KeuanganUnitController extends Controller
     private function pastikanAksesAdmin(): void
     {
         $pengguna = Auth::user();
-        if (! $pengguna || (! $pengguna->adalahAdmin() && ! $pengguna->punyaPeran(\App\Models\Peran::ATASAN))) {
-            abort(403, 'Hanya Admin atau Atasan yang berwenang mengelola keuangan dan bon unit operasional.');
+        if (! $pengguna || ! $pengguna->adalahAdmin()) {
+            abort(403, 'Hanya Admin yang berwenang mengelola keuangan dan bon unit operasional.');
         }
     }
 }

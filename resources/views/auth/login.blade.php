@@ -13,66 +13,219 @@
         overflow: hidden !important;
     }
 
-    /* White Glassmorphism Card: Elegan, Bersih, Presisi & Kontras Tinggi */
-    .login-white-glass {
-        background: rgba(255, 255, 255, 0.88) !important;
-        backdrop-filter: blur(24px) saturate(180%) !important;
-        -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
-        border: 1px solid rgba(255, 255, 255, 0.95) !important;
-        box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.6) !important;
-    }
-    .login-white-glass:hover {
-        transform: translateY(-3px) !important;
-        box-shadow: 0 35px 70px -15px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.8) !important;
+    .login-page-shell {
+        position: relative;
+        height: 100vh;
+        width: 100%;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: #072118;
+        font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
     }
 
-    /* Input Wrapper Modern dengan Flexbox Presisi (Mencegah Ikon Menabrak / Naik ke Atas) */
+    /* Card Login Utama (Mengikuti Referensi Bersih + Aksen Atas Emerald) */
+    .login-card-modern {
+        position: relative;
+        z-index: 10;
+        width: 100%;
+        max-width: 430px;
+        background: rgba(252, 253, 253, 0.97);
+        backdrop-filter: blur(20px) saturate(160%);
+        -webkit-backdrop-filter: blur(20px) saturate(160%);
+        border-radius: 24px;
+        border: 1px solid rgba(255, 255, 255, 0.95);
+        border-top: 4px solid #10b981;
+        box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.5);
+        padding: 24px 28px 22px;
+        box-sizing: border-box;
+        transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    @media (min-width: 640px) {
+        .login-card-modern {
+            max-width: 444px;
+            padding: 28px 34px 24px;
+        }
+    }
+
+    /* Baris Logo PT. Panlibata (Ringkas di Bagian Atas Card) */
+    .login-brand-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 14px;
+        margin-bottom: 16px;
+        border-bottom: 1px solid #eef2f6;
+    }
+    .login-brand-link {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+    }
+    .login-brand-logo {
+        width: 38px;
+        height: 38px;
+        object-fit: contain;
+        flex-shrink: 0;
+        transition: transform 0.2s ease;
+    }
+    .login-brand-link:hover .login-brand-logo {
+        transform: scale(1.05);
+    }
+    .login-brand-title {
+        display: block;
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        color: #0f172a;
+        line-height: 1.15;
+    }
+    .login-brand-sub {
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: #047857;
+        margin-top: 2px;
+    }
+    .login-home-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #059669;
+        text-decoration: none;
+        transition: color 0.15s ease;
+        white-space: nowrap;
+    }
+    .login-home-link:hover {
+        color: #047857;
+    }
+
+    /* Pill Badge Otorisasi Sistem */
+    .login-auth-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+        border-radius: 9999px;
+        background: #dcfce7;
+        color: #047857;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1;
+        margin-bottom: 12px;
+    }
+    .login-auth-pill i {
+        font-size: 12.5px;
+    }
+
+    /* Judul & Subjudul */
+    .login-card-heading {
+        font-size: 25px;
+        font-weight: 800;
+        color: #0f172a;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+        margin: 0 0 6px;
+    }
+    .login-card-subtitle {
+        font-size: 13.5px;
+        color: #64748b;
+        line-height: 1.5;
+        margin: 0 0 18px;
+    }
+
+    /* Form & Label */
+    .login-form-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+    }
+    .login-field-group {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        text-align: left;
+    }
+    .login-label-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .login-field-label {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: #1e293b;
+        margin: 0;
+    }
+    .login-forgot-btn {
+        background: transparent;
+        border: none;
+        padding: 0;
+        font-size: 12px;
+        font-weight: 600;
+        color: #059669;
+        cursor: pointer;
+        transition: color 0.15s ease;
+    }
+    .login-forgot-btn:hover {
+        color: #047857;
+        text-decoration: underline;
+    }
+
+    /* Input Wrapper Presisi */
     .login-input-wrapper {
         position: relative;
         display: flex;
         align-items: stretch;
         width: 100%;
-        height: 48px;
+        height: 46px;
         background: #ffffff;
-        border: 1.5px solid #cbd5e1;
-        border-radius: 14px;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 12px;
         box-sizing: border-box;
-        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
         overflow: hidden;
     }
     .login-input-wrapper:hover {
-        border-color: #94a3b8;
+        border-color: #cbd5e1;
     }
     .login-input-wrapper:focus-within {
         border-color: #059669 !important;
-        box-shadow: 0 0 0 3.5px rgba(16, 185, 129, 0.2) !important;
+        box-shadow: 0 0 0 3.5px rgba(16, 185, 129, 0.16) !important;
         background: #ffffff !important;
     }
     .login-input-wrapper--error {
         border-color: #ef4444 !important;
-        box-shadow: 0 0 0 3.5px rgba(239, 68, 68, 0.15) !important;
+        box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.14) !important;
     }
 
-    /* Ikon Kiri (Tengah Vertikal Sempurna) */
+    /* Ikon Kiri Emerald */
     .login-input-icon {
         width: 44px;
         display: flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
-        color: #64748b;
-        font-size: 1.15rem;
-        pointer-events: none;
-        transition: color 0.2s ease;
-    }
-    .login-input-wrapper:focus-within .login-input-icon {
         color: #059669;
+        font-size: 1.05rem;
+        pointer-events: none;
     }
     .login-input-wrapper--error .login-input-icon {
         color: #ef4444;
     }
 
-    /* Elemen Input Utama */
+    /* Elemen Input */
     .login-input-field {
         flex: 1;
         height: 100%;
@@ -80,7 +233,7 @@
         border: none !important;
         outline: none !important;
         background: transparent !important;
-        padding: 0 14px 0 0 !important;
+        padding: 0 12px 0 0 !important;
         margin: 0 !important;
         font-size: 14px !important;
         font-weight: 500 !important;
@@ -92,10 +245,8 @@
         color: #94a3b8 !important;
         font-weight: 400 !important;
     }
-
-    /* Mencegah Tampilan Autofill Browser Menjadi Berantakan / Biru Pucat */
     .login-input-field:-webkit-autofill,
-    .login-input-field:-webkit-autofill:hover, 
+    .login-input-field:-webkit-autofill:hover,
     .login-input-field:-webkit-autofill:focus,
     .login-input-field:-webkit-autofill:active {
         -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
@@ -103,7 +254,7 @@
         transition: background-color 5000s ease-in-out 0s !important;
     }
 
-    /* Tombol Tampilkan / Sembunyikan Sandi (Kanan) */
+    /* Tombol Tampilkan / Sembunyikan Sandi */
     .login-input-action {
         width: 44px;
         height: 100%;
@@ -114,134 +265,185 @@
         background: transparent;
         border: none;
         color: #64748b;
-        font-size: 1.1rem;
+        font-size: 1.05rem;
         cursor: pointer;
         outline: none;
         padding: 0;
         margin: 0;
-        transition: all 0.2s ease;
+        transition: color 0.15s ease, background-color 0.15s ease;
     }
     .login-input-action:hover {
         color: #0f172a;
-        background: rgba(241, 245, 249, 0.6);
+        background: rgba(241, 245, 249, 0.7);
     }
 
-    /* Tombol Masuk Sistem */
+    /* Checkbox Ingat Saya */
+    .login-remember-row {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin-top: -2px;
+    }
+    .login-remember-check {
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        border: 1.5px solid #cbd5e1;
+        accent-color: #05875a;
+        cursor: pointer;
+        margin: 0;
+        flex-shrink: 0;
+    }
+    .login-remember-label {
+        font-size: 12.5px;
+        color: #475569;
+        cursor: pointer;
+        user-select: none;
+    }
+
+    /* Tombol Masuk Sistem (Rounded Rectangle Solid Emerald) */
     .login-btn-submit {
         width: 100%;
         height: 48px;
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 12px;
-        background: #047857;
+        gap: 10px;
+        background: #05875a;
         color: #ffffff;
         font-size: 15px;
         font-weight: 700;
-        border-radius: 9999px;
-        border: 1px solid rgba(16, 185, 129, 0.35);
-        box-shadow: 0 4px 14px 0 rgba(4, 120, 87, 0.3);
+        border-radius: 12px;
+        border: none;
+        box-shadow: 0 6px 18px -4px rgba(5, 135, 90, 0.45);
         cursor: pointer;
-        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
         text-decoration: none;
+        margin-top: 2px;
     }
     .login-btn-submit:hover {
-        background: #059669;
-        transform: translateY(-1.5px);
-        box-shadow: 0 6px 20px 0 rgba(4, 120, 87, 0.4);
+        background: #047857;
+        transform: translateY(-1px);
+        box-shadow: 0 10px 22px -4px rgba(4, 120, 87, 0.5);
     }
     .login-btn-submit:active {
         transform: translateY(0);
-        box-shadow: 0 2px 8px 0 rgba(4, 120, 87, 0.3);
+    }
+    .login-btn-submit i {
+        font-size: 16px;
+        transition: transform 0.2s ease;
+    }
+    .login-btn-submit:hover i {
+        transform: translateX(3px);
     }
 
-    .login-btn-icon-pill {
-        width: 24px;
-        height: 24px;
-        border-radius: 50%;
-        background: #fbbf24;
-        color: #0f172a;
+    /* Footer Keamanan di Bawah Tombol */
+    .login-security-footer {
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 11px;
-        font-weight: 800;
-        transition: transform 0.2s ease;
+        gap: 6px;
+        margin-top: 18px;
+        font-size: 12px;
+        color: #64748b;
+        text-align: center;
     }
-    .login-btn-submit:hover .login-btn-icon-pill {
-        transform: translateX(2px);
+    .login-security-footer i {
+        color: #059669;
+        font-size: 13.5px;
+        flex-shrink: 0;
+    }
+
+    /* Kotak Bantuan Lupa Sandi & Notifikasi */
+    .login-inline-alert {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        font-size: 12px;
+        line-height: 1.45;
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+        color: #065f46;
+        margin-bottom: 14px;
+    }
+    .login-error-text {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #dc2626;
+        margin-top: 2px;
     }
 </style>
 @endpush
 
 @section('konten')
-{{-- Layout Satu Layar Penuh (No Scroll, Centered Vertically & Horizontally) --}}
-<main class="relative h-screen w-full overflow-hidden flex items-center justify-center p-4 sm:p-6 font-sans bg-slate-950">
-    
-    {{-- Gambar Latar Belakang (Identik dengan Landing Page: /storage/images/login.jpg) --}}
+<main class="login-page-shell">
+    {{-- Latar Belakang Perkebunan Sawit PANTRACK --}}
     <div class="absolute inset-0 z-0">
         <img src="{{ asset('storage/images/login.jpg') }}"
              alt="PANTRACK Drone Agrikultur Perkebunan Sawit"
              class="w-full h-full object-cover object-center filter brightness-[0.92] contrast-[1.05]">
     </div>
-    
-    {{-- Overlay Gelap Halus untuk Kedalaman Visual --}}
     <div class="absolute inset-0 z-0 bg-gradient-to-b from-black/45 via-black/25 to-[#072118]/70 pointer-events-none"></div>
     <div class="absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_center,rgba(16,185,129,0.15),transparent_70%)] pointer-events-none"></div>
 
-    {{-- White Glassmorphism Card: Putih, Semi-Transparan, Elevated, & Proporsional --}}
-    <div class="login-white-glass relative z-10 w-full max-w-[430px] sm:max-w-[450px] rounded-3xl p-7 sm:p-9 shadow-2xl transition-all duration-300 ease-out">
-        
-        {{-- Header Card: Brand Logo & Navigasi Kembali --}}
-        <div class="flex items-center justify-between pb-5 mb-5 border-b border-gray-200/80">
-            <a href="{{ route('landing') }}" class="flex items-center gap-3 group no-underline">
-                <img src="{{ asset('storage/images/logo.png') }}" alt="Logo DRONE BERTUAH" class="w-11 h-11 object-contain group-hover:scale-105 transition-transform duration-200 drop-shadow-md">
+    {{-- Card Login --}}
+    <div class="login-card-modern">
+
+        {{-- Identitas Logo PT. Panlibata Andalas Bertuah --}}
+        <div class="login-brand-bar">
+            <a href="{{ route('landing') }}" class="login-brand-link">
+                <img src="{{ asset('storage/images/logo.png') }}"
+                     alt="Logo PT. Panlibata Andalas Bertuah"
+                     class="login-brand-logo">
                 <div>
-                    <span class="block text-lg font-extrabold tracking-wider text-gray-900 leading-tight">PANTRACK</span>
-                    <span class="block text-[10px] font-semibold text-emerald-800 tracking-wide uppercase">PT. Panlibata Andalas</span>
+                    <span class="login-brand-title">PANTRACK</span>
+                    <span class="login-brand-sub">PT. Panlibata Andalas Bertuah</span>
                 </div>
             </a>
-
-            {{-- Link Kembali ke Beranda --}}
-            <a href="{{ route('landing') }}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-950 transition-colors duration-200 group no-underline">
-                <i class="bi bi-arrow-left text-sm transition-transform duration-200 group-hover:-translate-x-1"></i>
+            <a href="{{ route('landing') }}" class="login-home-link">
+                <i class="bi bi-arrow-left"></i>
                 <span>Beranda</span>
             </a>
         </div>
 
-        {{-- Pill Badge: Tema Hijau Agrikultur --}}
-        <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full border border-emerald-300 bg-emerald-50/90 text-emerald-800 text-xs font-semibold tracking-wide mb-3 shadow-xs">
-            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-            <span>Portal Masuk Petugas</span> 
+        {{-- Badge Otorisasi Sistem --}}
+        <div class="login-auth-pill">
+            <i class="bi bi-lock"></i>
+            <span>Otorisasi Sistem</span>
         </div>
 
-        {{-- Judul & Deskripsi Form (Teks Gelap & Kontras Tinggi) --}}
-        <div class="mb-5">
-            <h1 class="text-2xl sm:text-[28px] font-extrabold text-gray-900 tracking-tight leading-tight">
-                Selamat Datang
-            </h1>
-            <p class="text-xs sm:text-sm text-gray-600 mt-1 leading-relaxed font-normal">
-                Masuk dengan akun kredensial resmi Anda untuk melanjutkan.
-            </p>
-        </div>
+        {{-- Judul & Deskripsi --}}
+        <h1 class="login-card-heading">Masuk ke Akun</h1>
+        <p class="login-card-subtitle">
+            Masukkan username atau email terdaftar beserta kata sandi Anda.
+        </p>
 
-        {{-- Notifikasi Info --}}
+        {{-- Notifikasi Info (Misal Logout) --}}
         @if (session('info'))
-            <div class="mb-4 flex items-center gap-3 p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl text-xs font-medium shadow-xs" role="status">
-                <i class="bi bi-info-circle-fill text-base text-emerald-600 shrink-0"></i>
-                <div class="leading-relaxed">{{ session('info') }}</div>
+            <div class="login-inline-alert" role="status">
+                <i class="bi bi-info-circle-fill" style="color: #059669; margin-top: 2px; flex-shrink: 0;"></i>
+                <div>{{ session('info') }}</div>
             </div>
         @endif
 
-        {{-- Form Login --}}
-        <form class="flex flex-col gap-4" method="POST" action="{{ route('login.proses') }}">
+        {{-- Info Bantuan Lupa Kata Sandi (Tersembunyi Awalnya) --}}
+        <div id="info-lupa-sandi" class="login-inline-alert" style="display: none;" role="note">
+            <i class="bi bi-shield-exclamation" style="color: #059669; margin-top: 2px; flex-shrink: 0;"></i>
+            <div>Untuk pemulihan atau reset kata sandi, silakan hubungi <strong>Administrator PT. Panlibata Andalas Bertuah</strong>.</div>
+        </div>
+
+        {{-- Formulir Login --}}
+        <form class="login-form-stack" method="POST" action="{{ route('login.proses') }}">
             @csrf
 
-            {{-- Input Field 1: Nama Pengguna atau Email --}}
-            <div class="flex flex-col gap-1.5 text-left">
-                <label for="nama_pengguna" class="text-sm font-semibold text-gray-700">
-                    Nama Pengguna atau Email
-                </label>
+            {{-- Username atau Email --}}
+            <div class="login-field-group">
+                <label for="nama_pengguna" class="login-field-label">Username atau Email</label>
                 <div class="login-input-wrapper {{ $errors->has('nama_pengguna') ? 'login-input-wrapper--error' : '' }}">
                     <div class="login-input-icon">
                         <i class="bi bi-person"></i>
@@ -253,21 +455,24 @@
                            autocomplete="username"
                            autofocus
                            required
-                           placeholder="nama_pengguna atau email"
+                           placeholder="Contoh: admin atau nama@pantrack.id"
                            class="login-input-field">
                 </div>
                 @error('nama_pengguna')
-                    <span class="inline-flex items-center gap-1.5 text-xs text-red-600 font-medium mt-1">
+                    <span class="login-error-text">
                         <i class="bi bi-exclamation-circle-fill"></i> {{ $message }}
                     </span>
                 @enderror
             </div>
 
-            {{-- Input Field 2: Kata Sandi --}}
-            <div class="flex flex-col gap-1.5 text-left">
-                <label for="kata_sandi" class="text-sm font-semibold text-gray-700">
-                    Kata Sandi
-                </label>
+            {{-- Kata Sandi --}}
+            <div class="login-field-group">
+                <div class="login-label-row">
+                    <label for="kata_sandi" class="login-field-label">Kata Sandi</label>
+                    <button type="button" id="btn-lupa-sandi" class="login-forgot-btn">
+                        Lupa kata sandi?
+                    </button>
+                </div>
                 <div class="login-input-wrapper {{ $errors->has('kata_sandi') ? 'login-input-wrapper--error' : '' }}">
                     <div class="login-input-icon">
                         <i class="bi bi-lock"></i>
@@ -288,33 +493,67 @@
                     </button>
                 </div>
                 @error('kata_sandi')
-                    <span class="inline-flex items-center gap-1.5 text-xs text-red-600 font-medium mt-1">
+                    <span class="login-error-text">
                         <i class="bi bi-exclamation-circle-fill"></i> {{ $message }}
                     </span>
                 @enderror
             </div>
 
-            {{-- Tombol Masuk (Hijau Tema PANTRACK + Teks Putih + Lingkaran Kuning Panah) --}}
-            <button type="submit"
-                    class="login-btn-submit mt-2 group"
-                    data-cegah-ganda>
+            {{-- Ingat Saya --}}
+            <div class="login-remember-row">
+                <input type="checkbox" id="ingat_saya" name="ingat_saya" value="1" class="login-remember-check">
+                <label for="ingat_saya" class="login-remember-label">Ingat saya di perangkat ini</label>
+            </div>
+
+            {{-- Tombol Masuk --}}
+            <button type="submit" class="login-btn-submit" data-cegah-ganda>
                 <span>Masuk ke Sistem</span>
-                <span class="login-btn-icon-pill">
-                    <i class="bi bi-arrow-right"></i>
-                </span>
+                <i class="bi bi-arrow-right"></i>
             </button>
         </form>
 
-        {{-- Footer Card --}}
-        <div class="mt-6 pt-4 border-t border-gray-300/60 flex items-center justify-between text-[11px] text-gray-500">
-            <div class="flex items-center gap-1.5">
-                <img src="{{ asset('storage/images/logo.png') }}" alt="Logo" class="w-3.5 h-3.5 object-contain">
-                <span>&copy; {{ now()->year }} PT. Panlibata Andalas Bertuah</span>
-            </div>
-            <span class="text-emerald-800 font-medium">Sistem Operasional Internal</span>
+        {{-- Footer Keamanan --}}
+        <div class="login-security-footer">
+            <i class="bi bi-shield-check"></i>
+            <span>Enkripsi SSL 256-Bit &bull; Keamanan Data Terjamin</span>
         </div>
-
     </div>
-
 </main>
 @endsection
+
+@push('skrip')
+<script>
+    (function () {
+        const btnLupa = document.getElementById('btn-lupa-sandi');
+        const boxLupa = document.getElementById('info-lupa-sandi');
+        if (btnLupa && boxLupa) {
+            btnLupa.addEventListener('click', function () {
+                boxLupa.style.display = boxLupa.style.display === 'none' ? 'flex' : 'none';
+            });
+        }
+
+        const inputUser = document.getElementById('nama_pengguna');
+        const checkIngat = document.getElementById('ingat_saya');
+        const storageKey = 'pantrack_saved_username';
+        if (inputUser && checkIngat) {
+            try {
+                const saved = localStorage.getItem(storageKey);
+                if (saved && !inputUser.value) {
+                    inputUser.value = saved;
+                    checkIngat.checked = true;
+                }
+                const form = inputUser.closest('form');
+                if (form) {
+                    form.addEventListener('submit', function () {
+                        if (checkIngat.checked && inputUser.value.trim()) {
+                            localStorage.setItem(storageKey, inputUser.value.trim());
+                        } else {
+                            localStorage.removeItem(storageKey);
+                        }
+                    });
+                }
+            } catch (e) {}
+        }
+    })();
+</script>
+@endpush

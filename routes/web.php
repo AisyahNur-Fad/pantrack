@@ -125,16 +125,37 @@ Route::middleware(['auth', 'aktif'])->group(function () {
             ->name('bbm.verifikasi');
     });
 
-    // --- Laporan: Ekspor Excel (FR-24, FR-25) ---------------------------------
-    Route::middleware('peran:admin,atasan')->prefix('ekspor')->group(function () {
-        Route::get('/', [\App\Http\Controllers\EksporLaporanController::class, 'index'])->name('ekspor.index');
-        Route::post('/proses', [\App\Http\Controllers\EksporLaporanController::class, 'ekspor'])->name('ekspor.proses');
-        Route::get('/{ekspor}/unduh', [\App\Http\Controllers\EksporLaporanController::class, 'unduh'])->name('ekspor.unduh');
-        Route::get('/{ekspor}/unduh-pdf', [\App\Http\Controllers\EksporLaporanController::class, 'unduhPdf'])->name('ekspor.unduh-pdf');
+    // --- Laporan: Ekspor Excel & Persetujuan Atasan (FR-24, FR-25) ------------
+    Route::prefix('ekspor')->group(function () {
+        Route::middleware('peran:admin')->group(function () {
+            Route::get('/', [\App\Http\Controllers\EksporLaporanController::class, 'index'])->name('ekspor.index');
+            Route::post('/proses', [\App\Http\Controllers\EksporLaporanController::class, 'ekspor'])->name('ekspor.proses');
+            Route::post('/ajukan-periode', [\App\Http\Controllers\EksporLaporanController::class, 'ajukanSemuaPeriode'])->name('ekspor.ajukan-periode');
+            Route::post('/{ekspor}/ajukan', [\App\Http\Controllers\EksporLaporanController::class, 'ajukanAtasan'])->name('ekspor.ajukan');
+        });
+
+        Route::middleware('peran:admin,atasan')->group(function () {
+            Route::get('/cek-lampiran', [\App\Http\Controllers\EksporLaporanController::class, 'cekLampiran'])->name('lampiran.cek');
+            Route::get('/cek-lampiran/unduh', [\App\Http\Controllers\EksporLaporanController::class, 'unduhCekLampiran'])->name('lampiran.cek.unduh');
+            Route::get('/{ekspor}/unduh', [\App\Http\Controllers\EksporLaporanController::class, 'unduh'])->name('ekspor.unduh');
+            Route::get('/{ekspor}/unduh-pdf', [\App\Http\Controllers\EksporLaporanController::class, 'unduhPdf'])->name('ekspor.unduh-pdf');
+        });
+
+        Route::get('/persetujuan-laporan', [\App\Http\Controllers\EksporLaporanController::class, 'daftarAtasan'])
+            ->middleware('peran:atasan')
+            ->name('atasan.laporan.index');
+
+        Route::get('/persetujuan-laporan/{ekspor}', [\App\Http\Controllers\EksporLaporanController::class, 'detailAtasan'])
+            ->middleware('peran:atasan')
+            ->name('atasan.laporan.show');
+
+        Route::post('/{ekspor}/persetujuan-atasan', [\App\Http\Controllers\EksporLaporanController::class, 'keputusanAtasan'])
+            ->middleware('peran:atasan')
+            ->name('ekspor.persetujuan-atasan');
     });
 
-    // --- Keuangan & Bon Operasional Unit Drone: Khusus Admin & Atasan ---------
-    Route::middleware('peran:admin,atasan')->prefix('keuangan')->group(function () {
+    // --- Keuangan & Bon Operasional Unit Drone: Khusus Admin ------------------
+    Route::middleware('peran:admin')->prefix('keuangan')->group(function () {
         Route::get('/', [\App\Http\Controllers\KeuanganUnitController::class, 'index'])->name('keuangan.index');
         Route::get('/pengeluaran/create', [\App\Http\Controllers\KeuanganUnitController::class, 'createPengeluaran'])->name('keuangan.pengeluaran.create');
         Route::post('/pengeluaran', [\App\Http\Controllers\KeuanganUnitController::class, 'storePengeluaran'])->name('keuangan.pengeluaran.store');

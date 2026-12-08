@@ -286,9 +286,21 @@
                             <td class="angka teks-tebal">Rp {{ number_format($p->nominal, 0, ',', '.') }}</td>
                             <td>
                                 @if ($p->lampiran_nota)
-                                    <a href="{{ Storage::url($p->lampiran_nota) }}" target="_blank" class="tombol tombol--garis tombol--kecil">
-                                        <i class="bi bi-paperclip"></i> Lihat Nota
-                                    </a>
+                                    @php
+                                        $notaUrl = asset('storage/' . $p->lampiran_nota);
+                                        $isGambarNota = (bool) preg_match('/\.(jpg|jpeg|png|webp)$/i', $p->lampiran_nota);
+                                    @endphp
+                                    @if ($isGambarNota)
+                                        <button type="button"
+                                                class="tombol tombol--garis tombol--kecil"
+                                                onclick="bukaPratinjauNota('{{ $notaUrl }}', '{{ e($p->keterangan) }}')">
+                                            <i class="bi bi-image"></i> Lihat Nota
+                                        </button>
+                                    @else
+                                        <a href="{{ $notaUrl }}" target="_blank" class="tombol tombol--garis tombol--kecil">
+                                            <i class="bi bi-paperclip"></i> Lihat Nota
+                                        </a>
+                                    @endif
                                 @else
                                     <span class="teks-pudar">—</span>
                                 @endif
@@ -553,4 +565,41 @@
             </div>
         </form>
     </dialog>
+
+    {{-- Dialog Pratinjau Gambar Nota (Khusus Tampilan Website, Tanpa Ekspor ke Excel) --}}
+    <dialog id="dialog-pratinjau-nota" class="dialog" style="max-width: 680px; width: 92vw;">
+        <div class="dialog__badan" style="text-align: left;">
+            <div class="flex-antara item-tengah mb-2">
+                <h2 class="dialog__judul" id="nota-judul-modal" style="margin: 0;">Pratinjau Nota / Struk</h2>
+                <button type="button" class="tombol tombol--garis tombol--kecil" onclick="document.getElementById('dialog-pratinjau-nota').close()">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+            <div style="text-align: center; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.75rem;">
+                <img id="nota-gambar-modal" src="" alt="Lampiran Nota Pengeluaran" style="max-width: 100%; max-height: 68vh; object-fit: contain; border-radius: 6px; margin: 0 auto;">
+            </div>
+        </div>
+        <div class="dialog__aksi">
+            <a id="nota-tautan-baru" href="#" target="_blank" class="tombol tombol--garis">
+                <i class="bi bi-box-arrow-up-right"></i> Buka Ukuran Penuh
+            </a>
+            <button type="button" class="tombol tombol--utama" onclick="document.getElementById('dialog-pratinjau-nota').close()">
+                Tutup
+            </button>
+        </div>
+    </dialog>
+
+    <script>
+        function bukaPratinjauNota(url, keterangan) {
+            const dlg = document.getElementById('dialog-pratinjau-nota');
+            const img = document.getElementById('nota-gambar-modal');
+            const ttl = document.getElementById('nota-judul-modal');
+            const lnk = document.getElementById('nota-tautan-baru');
+            if (!dlg || !img) return;
+            img.src = url;
+            if (lnk) lnk.href = url;
+            if (ttl) ttl.textContent = keterangan ? 'Nota: ' + keterangan : 'Pratinjau Nota / Struk';
+            dlg.showModal();
+        }
+    </script>
 @endsection
