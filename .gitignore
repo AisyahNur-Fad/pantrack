@@ -7,7 +7,7 @@
 .phpunit.result.cache
 /.fleet
 /.idea
-/.nova
+/.novah
 /.phpunit.cache
 /.vscode
 /.zed

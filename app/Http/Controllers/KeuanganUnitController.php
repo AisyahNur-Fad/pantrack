@@ -507,6 +507,8 @@ class KeuanganUnitController extends Controller
                     'dibuka_oleh' => Auth::id(),
                     'waktu_buka' => Carbon::now(),
                     'alasan_buka' => $data['alasan_buka'],
+                    'auto_close' => false,
+                    'ditutup_otomatis' => false,
                 ]);
             }
         });

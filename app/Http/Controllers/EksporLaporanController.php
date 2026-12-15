@@ -14,9 +14,11 @@ use App\Models\Tim;
 use App\Models\TransaksiBbm;
 use App\Services\EksporExcelService;
 use App\Services\RiwayatAktivitasService;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -31,123 +33,478 @@ class EksporLaporanController extends Controller
         private readonly RiwayatAktivitasService $aktivitas
     ) {}
 
+    /**
+     * Level 1 Piramid: Tabel Monitoring & Manajemen Periode Bulanan.
+     */
     public function index(Request $request): View
     {
-        $bulan = (int) $request->input('bulan', now()->month);
-        $tahun = (int) $request->input('tahun', now()->year);
-        $distrikId = $request->input('distrik_id');
-        $timId = $request->input('tim_id');
-        $droneId = $request->input('drone_id');
-        $tanggalMulai = $request->input('tanggal_mulai');
-        $tanggalSelesai = $request->input('tanggal_selesai');
-        $tampilkanHarga = $request->boolean('tampilkan_harga', true);
+        PenutupanPeriode::tutupOtomatisYangJatuhTempo();
 
-        // Ambil seluruh tim aktif yang terhubung dengan drone dan pilot
+        $statusFilter = (string) $request->input('status', 'semua');
+        $tahunFilter = $request->filled('tahun') ? (int) $request->input('tahun') : null;
+        $cari = trim((string) $request->input('cari', ''));
+
+        $semuaMaster = PenutupanPeriode::masterPeriode()
+            ->with(['penutup', 'pembuka'])
+            ->orderByDesc('periode_tahun')
+            ->orderByDesc('periode_bulan')
+            ->get();
+
+        $ringkasanPeriode = [
+            'total' => $semuaMaster->count(),
+            'terbuka' => $semuaMaster->where('status', PenutupanPeriode::STATUS_TERBUKA)->count(),
+            'terkunci' => $semuaMaster->where('status', PenutupanPeriode::STATUS_TERKUNCI)->count(),
+            'menunggu_atasan' => EksporLaporan::where('opsi_harga', true)
+                ->whereNull('tanggal_mulai')
+                ->whereNull('tanggal_selesai')
+                ->where('status_persetujuan', EksporLaporan::STATUS_MENUNGGU)
+                ->count(),
+        ];
+
+        $daftarPeriode = $semuaMaster->filter(function (PenutupanPeriode $p) use ($statusFilter, $tahunFilter, $cari) {
+            if ($statusFilter === 'terbuka' && $p->status !== PenutupanPeriode::STATUS_TERBUKA) {
+                return false;
+            }
+            if ($statusFilter === 'terkunci' && $p->status !== PenutupanPeriode::STATUS_TERKUNCI) {
+                return false;
+            }
+            if ($tahunFilter && $p->periode_tahun !== $tahunFilter) {
+                return false;
+            }
+            if ($cari !== '' && ! str_contains(mb_strtolower($p->labelNama()), mb_strtolower($cari))) {
+                return false;
+            }
+            return true;
+        })->values();
+
+        $jumlahUnitAktif = Tim::where('status_tim', 'aktif')->count();
+
+        // Agregasi statistik operasional lintas periode tanpa N+1
+        $realisasiPerPeriode = DB::table('laporan_realisasi as l')
+            ->leftJoin('detail_realisasi as d', 'd.laporan_realisasi_id', '=', 'l.id')
+            ->where('l.status_laporan', LaporanRealisasi::DISETUJUI)
+            ->groupBy('l.periode_tahun', 'l.periode_bulan')
+            ->selectRaw('l.periode_tahun, l.periode_bulan, COUNT(DISTINCT l.tim_id) as unit_aktif, COUNT(DISTINCT l.id) as jumlah_tiket, COALESCE(SUM(d.luas_realisasi_ha), 0) as total_ha')
+            ->get()
+            ->keyBy(fn ($r) => $r->periode_tahun . '-' . $r->periode_bulan);
+
+        $arsipPerPeriode = EksporLaporan::query()
+            ->where('opsi_harga', true)
+            ->whereNull('tanggal_mulai')
+            ->whereNull('tanggal_selesai')
+            ->groupBy('periode_tahun', 'periode_bulan')
+            ->selectRaw("periode_tahun, periode_bulan, COUNT(*) as total_arsip, SUM(CASE WHEN status_persetujuan = 'disetujui' THEN 1 ELSE 0 END) as disetujui, SUM(CASE WHEN status_persetujuan = 'menunggu_persetujuan' THEN 1 ELSE 0 END) as menunggu")
+            ->get()
+            ->keyBy(fn ($r) => $r->periode_tahun . '-' . $r->periode_bulan);
+
+        $daftarTahun = $semuaMaster->pluck('periode_tahun')
+            ->push(now()->year)
+            ->unique()
+            ->sortDesc()
+            ->values();
+
+        return view('ekspor.index', compact(
+            'daftarPeriode',
+            'ringkasanPeriode',
+            'statusFilter',
+            'tahunFilter',
+            'cari',
+            'daftarTahun',
+            'jumlahUnitAktif',
+            'realisasiPerPeriode',
+            'arsipPerPeriode'
+        ));
+    }
+
+    /** Membuat periode operasional bulanan baru (custom tanggal mulai, tutup, dan auto-closing). */
+    public function storePeriode(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'periode_bulan' => ['required', 'integer', 'between:1,12'],
+            'periode_tahun' => ['required', 'integer', 'between:2020,2050'],
+            'nama_periode' => ['nullable', 'string', 'max:120'],
+            'tanggal_mulai' => ['required', 'date'],
+            'tanggal_tutup' => ['required', 'date', 'after_or_equal:tanggal_mulai'],
+            'auto_close' => ['nullable', 'boolean'],
+            'catatan' => ['nullable', 'string', 'max:255'],
+        ], [
+            'tanggal_tutup.after_or_equal' => 'Tanggal tutup harus sama atau setelah tanggal mulai.',
+        ]);
+
+        $bulan = (int) $data['periode_bulan'];
+        $tahun = (int) $data['periode_tahun'];
+
+        $duplikat = PenutupanPeriode::masterPeriode()
+            ->where('periode_bulan', $bulan)
+            ->where('periode_tahun', $tahun)
+            ->exists();
+
+        if ($duplikat) {
+            return back()->withInput()->with('galat', "Periode bulan {$bulan}/{$tahun} sudah ada dalam daftar.");
+        }
+
+        $overlap = PenutupanPeriode::masterPeriode()
+            ->whereNotNull('tanggal_mulai')
+            ->whereNotNull('tanggal_tutup')
+            ->whereDate('tanggal_mulai', '<=', $data['tanggal_tutup'])
+            ->whereDate('tanggal_tutup', '>=', $data['tanggal_mulai'])
+            ->exists();
+
+        if ($overlap) {
+            return back()->withInput()->with('galat', 'Rentang tanggal bertumpuk dengan periode lain yang sudah terdaftar.');
+        }
+
+        $namaDefault = 'Periode ' . Carbon::create($tahun, $bulan, 1)->translatedFormat('F Y');
+        $autoClose = $request->boolean('auto_close', true);
+        $sudahLewat = $autoClose && Carbon::parse($data['tanggal_tutup'])->lt(Carbon::today());
+
+        $periode = PenutupanPeriode::create([
+            'tim_id' => null,
+            'periode_bulan' => $bulan,
+            'periode_tahun' => $tahun,
+            'nama_periode' => trim((string) ($data['nama_periode'] ?? '')) ?: $namaDefault,
+            'tanggal_mulai' => $data['tanggal_mulai'],
+            'tanggal_tutup' => $data['tanggal_tutup'],
+            'auto_close' => $autoClose,
+            'ditutup_otomatis' => $sudahLewat,
+            'status' => $sudahLewat ? PenutupanPeriode::STATUS_TERKUNCI : PenutupanPeriode::STATUS_TERBUKA,
+            'ditutup_oleh' => $sudahLewat ? null : null,
+            'waktu_tutup' => $sudahLewat ? Carbon::now() : null,
+            'catatan' => $data['catatan'] ?? null,
+        ]);
+
+        $this->aktivitas->catat(
+            'Buat Periode Operasional',
+            $periode,
+            "Menambahkan {$periode->labelNama()} ({$data['tanggal_mulai']} s/d {$data['tanggal_tutup']})"
+        );
+
+        return redirect()->route('ekspor.index')
+            ->with('sukses', "{$periode->labelNama()} berhasil ditambahkan.");
+    }
+
+    /** Memperbarui nama, rentang tanggal, dan pengaturan auto-closing periode. */
+    public function updatePeriode(Request $request, PenutupanPeriode $periode): RedirectResponse
+    {
+        abort_if($periode->tim_id !== null, 404);
+
+        $data = $request->validate([
+            'nama_periode' => ['required', 'string', 'max:120'],
+            'tanggal_mulai' => ['required', 'date'],
+            'tanggal_tutup' => ['required', 'date', 'after_or_equal:tanggal_mulai'],
+            'auto_close' => ['nullable', 'boolean'],
+            'catatan' => ['nullable', 'string', 'max:255'],
+        ], [
+            'tanggal_tutup.after_or_equal' => 'Tanggal tutup harus sama atau setelah tanggal mulai.',
+        ]);
+
+        $overlap = PenutupanPeriode::masterPeriode()
+            ->where('id', '!=', $periode->id)
+            ->whereNotNull('tanggal_mulai')
+            ->whereNotNull('tanggal_tutup')
+            ->whereDate('tanggal_mulai', '<=', $data['tanggal_tutup'])
+            ->whereDate('tanggal_tutup', '>=', $data['tanggal_mulai'])
+            ->exists();
+
+        if ($overlap) {
+            return back()->withInput()->with('galat', 'Rentang tanggal bertumpuk dengan periode lain yang sudah terdaftar.');
+        }
+
+        $periode->update([
+            'nama_periode' => trim($data['nama_periode']),
+            'tanggal_mulai' => $data['tanggal_mulai'],
+            'tanggal_tutup' => $data['tanggal_tutup'],
+            'auto_close' => $request->boolean('auto_close', false),
+            'catatan' => $data['catatan'] ?? null,
+        ]);
+
+        $this->aktivitas->catat(
+            'Edit Periode Operasional',
+            $periode,
+            "Memperbarui {$periode->labelNama()} ({$data['tanggal_mulai']} s/d {$data['tanggal_tutup']})"
+        );
+
+        return back()->with('sukses', "{$periode->labelNama()} berhasil diperbarui.");
+    }
+
+    /** Mengubah status periode (Tutup / Buka Kembali) sekaligus sinkron dengan kunci unit. */
+    public function toggleStatusPeriode(Request $request, PenutupanPeriode $periode): RedirectResponse
+    {
+        abort_if($periode->tim_id !== null, 404);
+
+        $tutup = $periode->status !== PenutupanPeriode::STATUS_TERKUNCI;
+
+        if ($tutup) {
+            $data = $request->validate([
+                'catatan' => ['nullable', 'string', 'max:255'],
+            ]);
+
+            $periode->update([
+                'status' => PenutupanPeriode::STATUS_TERKUNCI,
+                'ditutup_oleh' => Auth::id(),
+                'waktu_tutup' => Carbon::now(),
+                'ditutup_otomatis' => false,
+                'catatan' => $data['catatan'] ?? $periode->catatan,
+            ]);
+
+            $this->aktivitas->catat('Tutup Periode Operasional', $periode, "Menutup {$periode->labelNama()}");
+
+            return back()->with('sukses', "{$periode->labelNama()} kini berstatus CLOSED (Terkunci).");
+        }
+
+        $data = $request->validate([
+            'alasan_buka' => ['nullable', 'string', 'max:255'],
+        ]);
+        $alasan = trim((string) ($data['alasan_buka'] ?? '')) ?: 'Dibuka kembali oleh Admin';
+
+        DB::transaction(function () use ($periode, $alasan) {
+            $periode->update([
+                'status' => PenutupanPeriode::STATUS_TERBUKA,
+                'dibuka_oleh' => Auth::id(),
+                'waktu_buka' => Carbon::now(),
+                'alasan_buka' => $alasan,
+                'auto_close' => false,
+                'ditutup_otomatis' => false,
+            ]);
+
+            // Sinkronkan juga kunci per-tim pada bulan/tahun ini agar dapat diedit kembali
+            PenutupanPeriode::where('periode_bulan', $periode->periode_bulan)
+                ->where('periode_tahun', $periode->periode_tahun)
+                ->whereNotNull('tim_id')
+                ->where('status', PenutupanPeriode::STATUS_TERKUNCI)
+                ->update([
+                    'status' => PenutupanPeriode::STATUS_TERBUKA,
+                    'dibuka_oleh' => Auth::id(),
+                    'waktu_buka' => Carbon::now(),
+                    'alasan_buka' => $alasan,
+                    'auto_close' => false,
+                    'ditutup_otomatis' => false,
+                ]);
+        });
+
+        $this->aktivitas->catat('Buka Kembali Periode Operasional', $periode, "Membuka {$periode->labelNama()}: {$alasan}");
+
+        return back()->with('sukses', "{$periode->labelNama()} berhasil dibuka kembali (OPEN).");
+    }
+
+    /** Menghapus periode bulanan (diblokir jika masih terkunci atau sudah ada arsip laporan resmi). */
+    public function destroyPeriode(PenutupanPeriode $periode): RedirectResponse
+    {
+        abort_if($periode->tim_id !== null, 404);
+
+        if ($periode->status === PenutupanPeriode::STATUS_TERKUNCI) {
+            return back()->with('galat', 'Periode berstatus CLOSED tidak dapat dihapus. Buka periode terlebih dahulu.');
+        }
+
+        $adaArsip = EksporLaporan::where('periode_bulan', $periode->periode_bulan)
+            ->where('periode_tahun', $periode->periode_tahun)
+            ->where('opsi_harga', true)
+            ->exists();
+
+        if ($adaArsip) {
+            return back()->with('galat', 'Periode tidak dapat dihapus karena sudah memiliki arsip laporan keuangan resmi.');
+        }
+
+        $nama = $periode->labelNama();
+        $periode->delete();
+
+        $this->aktivitas->catat('Hapus Periode Operasional', null, "Menghapus {$nama}");
+
+        return redirect()->route('ekspor.index')->with('sukses', "{$nama} berhasil dihapus.");
+    }
+
+    /**
+     * Level 2 Piramid: Rekap Operasional Seluruh Unit Drone pada Periode Terpilih.
+     */
+    public function showPeriode(Request $request, PenutupanPeriode $periode): View
+    {
+        abort_if($periode->tim_id !== null, 404);
+        PenutupanPeriode::tutupOtomatisYangJatuhTempo();
+        $periode->refresh();
+
+        $bulan = $periode->periode_bulan;
+        $tahun = $periode->periode_tahun;
+        $cari = trim((string) $request->input('cari', ''));
+        $filterLaporan = (string) $request->input('status_laporan', 'semua');
+
         $daftarTim = Tim::with(['drone', 'kepalaTim', 'distrik'])
             ->where('status_tim', 'aktif')
             ->orderBy('nama_tim')
             ->get();
 
-        // Laporan operasional dikhususkan per unit drone.
-        // Jika belum memilih tim, otomatis default ke unit aktif pertama agar halaman langsung siap.
-        if (! $timId && $daftarTim->isNotEmpty()) {
-            $timId = $daftarTim->first()->id;
-        }
+        // Agregasi data operasional per tim pada periode ini
+        $realisasiPerTim = DB::table('laporan_realisasi as l')
+            ->leftJoin('detail_realisasi as d', 'd.laporan_realisasi_id', '=', 'l.id')
+            ->where('l.status_laporan', LaporanRealisasi::DISETUJUI)
+            ->where('l.periode_bulan', $bulan)
+            ->where('l.periode_tahun', $tahun)
+            ->groupBy('l.tim_id')
+            ->selectRaw('l.tim_id, COUNT(DISTINCT l.id) as jumlah_tiket, COALESCE(SUM(d.luas_realisasi_ha), 0) as total_ha')
+            ->get()
+            ->keyBy('tim_id');
 
-        $timTerpilih = $timId
-            ? ($daftarTim->firstWhere('id', $timId) ?? Tim::with(['drone', 'kepalaTim', 'distrik'])->find($timId))
-            : null;
+        $bbmPerTim = TransaksiBbm::whereMonth('tanggal_transaksi', $bulan)
+            ->whereYear('tanggal_transaksi', $tahun)
+            ->where('status_verifikasi', TransaksiBbm::TERVERIFIKASI)
+            ->where('jenis_transaksi', TransaksiBbm::PENGGUNAAN)
+            ->groupBy('tim_id')
+            ->selectRaw('tim_id, COALESCE(SUM(jumlah_liter), 0) as total_liter')
+            ->get()
+            ->keyBy('tim_id');
 
-        if ($timTerpilih) {
-            $droneId = $timTerpilih->drone_id;
-            if (! $distrikId) {
-                $distrikId = $timTerpilih->distrik_id;
+        $pengeluaranPerTim = PengeluaranOperasionalUnit::where('periode_bulan', $bulan)
+            ->where('periode_tahun', $tahun)
+            ->groupBy('tim_id')
+            ->selectRaw('tim_id, COALESCE(SUM(nominal), 0) as total_nominal')
+            ->get()
+            ->keyBy('tim_id');
+
+        $kunciPerTim = PenutupanPeriode::where('periode_bulan', $bulan)
+            ->where('periode_tahun', $tahun)
+            ->whereNotNull('tim_id')
+            ->pluck('status', 'tim_id');
+
+        $arsipTerbaruPerTim = EksporLaporan::where('periode_bulan', $bulan)
+            ->where('periode_tahun', $tahun)
+            ->where('opsi_harga', true)
+            ->whereNull('tanggal_mulai')
+            ->whereNull('tanggal_selesai')
+            ->latest('id')
+            ->get()
+            ->groupBy('tim_id')
+            ->map(fn ($group) => $group->first());
+
+        $isGlobalTerkunci = $periode->status === PenutupanPeriode::STATUS_TERKUNCI;
+
+        $rekapUnit = $daftarTim->map(function (Tim $tim) use (
+            $realisasiPerTim,
+            $bbmPerTim,
+            $pengeluaranPerTim,
+            $kunciPerTim,
+            $arsipTerbaruPerTim,
+            $isGlobalTerkunci
+        ) {
+            $rel = $realisasiPerTim->get($tim->id);
+            $arsip = $arsipTerbaruPerTim->get($tim->id);
+            $terkunciUnit = $isGlobalTerkunci || ($kunciPerTim->get($tim->id) === PenutupanPeriode::STATUS_TERKUNCI);
+
+            return (object) [
+                'tim' => $tim,
+                'jumlah_tiket' => (int) ($rel->jumlah_tiket ?? 0),
+                'total_ha' => (float) ($rel->total_ha ?? 0),
+                'total_bbm_liter' => (float) ($bbmPerTim->get($tim->id)?->total_liter ?? 0),
+                'total_kas_ops' => (float) ($pengeluaranPerTim->get($tim->id)?->total_nominal ?? 0),
+                'is_terkunci' => $terkunciUnit,
+                'arsip_terbaru' => $arsip,
+                'status_laporan' => $arsip?->status_persetujuan ?? 'belum_terbit',
+            ];
+        });
+
+        $agregat = [
+            'total_ha' => $rekapUnit->sum('total_ha'),
+            'total_tiket' => $rekapUnit->sum('jumlah_tiket'),
+            'total_bbm' => $rekapUnit->sum('total_bbm_liter'),
+            'total_kas' => $rekapUnit->sum('total_kas_ops'),
+            'unit_siap' => $rekapUnit->where('jumlah_tiket', '>', 0)->count(),
+            'draft_siap_ajukan' => $rekapUnit->filter(fn ($u) => $u->is_terkunci && in_array($u->status_laporan, [EksporLaporan::STATUS_DRAFT, EksporLaporan::STATUS_PERLU_REVISI], true))->count(),
+        ];
+
+        $rekapTersaring = $rekapUnit->filter(function ($u) use ($cari, $filterLaporan) {
+            if ($cari !== '') {
+                $needle = mb_strtolower($cari);
+                $haystack = mb_strtolower(
+                    $u->tim->nama_tim . ' ' . ($u->tim->drone?->nomor_drone ?? '') . ' ' . ($u->tim->kepalaTim?->nama_lengkap ?? '') . ' ' . ($u->tim->distrik?->nama_distrik ?? '')
+                );
+                if (! str_contains($haystack, $needle)) {
+                    return false;
+                }
             }
-        }
+            if ($filterLaporan !== 'semua' && $u->status_laporan !== $filterLaporan) {
+                return false;
+            }
+            return true;
+        })->values();
 
-        $distrikTerpilih = $distrikId ? Distrik::find($distrikId) : null;
-        $daftarDistrik = Distrik::where('aktif', true)->orderBy('nama_distrik')->get();
-        $daftarDrone = Drone::orderBy('nomor_drone')->get();
+        return view('ekspor.periode', [
+            'periodeModel' => $periode,
+            'rekapUnit' => $rekapTersaring,
+            'agregat' => $agregat,
+            'totalUnitAktif' => $daftarTim->count(),
+            'cari' => $cari,
+            'filterLaporan' => $filterLaporan,
+        ]);
+    }
 
-        // Data laporan disetujui yang siap diekspor pada unit drone ini
-        $querySiapEkspor = LaporanRealisasi::query()
+    /**
+     * Level 3 Piramid: Detail Ekspor & Cek Lampiran 1 Unit Drone pada Periode Terpilih.
+     */
+    public function showUnitPeriode(Request $request, PenutupanPeriode $periode, Tim $tim): View
+    {
+        abort_if($periode->tim_id !== null, 404);
+        PenutupanPeriode::tutupOtomatisYangJatuhTempo();
+        $periode->refresh();
+
+        $tim->loadMissing(['drone', 'kepalaTim', 'distrik']);
+        $bulan = $periode->periode_bulan;
+        $tahun = $periode->periode_tahun;
+        $tanggalMulai = $request->input('tanggal_mulai');
+        $tanggalSelesai = $request->input('tanggal_selesai');
+
+        $idLaporanSiapEkspor = LaporanRealisasi::query()
             ->where('status_laporan', LaporanRealisasi::DISETUJUI)
-            ->when($tanggalMulai && $tanggalSelesai, function ($q) use ($tanggalMulai, $tanggalSelesai) {
-                $q->whereHas('detail', fn ($dq) => $dq->whereBetween('tanggal_pekerjaan', [$tanggalMulai, $tanggalSelesai]));
-            }, function ($q) use ($bulan, $tahun) {
-                $q->where('periode_bulan', $bulan)
-                    ->where('periode_tahun', $tahun);
-            })
-            ->when($distrikId, fn ($q) => $q->where('distrik_id', $distrikId))
-            ->when($timId, fn ($q) => $q->where('tim_id', $timId))
-            ->when($droneId, fn ($q) => $q->whereHas('tim', fn ($timQ) => $timQ->where('drone_id', $droneId)));
+            ->where('periode_bulan', $bulan)
+            ->where('periode_tahun', $tahun)
+            ->where('tim_id', $tim->id)
+            ->pluck('id');
 
-        $idLaporanSiapEkspor = (clone $querySiapEkspor)->pluck('id');
         $jumlahSiapEkspor = $idLaporanSiapEkspor->count();
         $totalLuasSiapEkspor = (float) DetailRealisasi::whereIn('laporan_realisasi_id', $idLaporanSiapEkspor)->sum('luas_realisasi_ha');
 
-        // Statistik pendukung unit drone bulan ini
-        $totalBbmLiter = 0.0;
-        $totalKasbon = 0.0;
-        $totalPengeluaranOps = 0.0;
+        $totalBbmLiter = (float) TransaksiBbm::where('tim_id', $tim->id)
+            ->whereMonth('tanggal_transaksi', $bulan)
+            ->whereYear('tanggal_transaksi', $tahun)
+            ->where('status_verifikasi', TransaksiBbm::TERVERIFIKASI)
+            ->where('jenis_transaksi', TransaksiBbm::PENGGUNAAN)
+            ->sum('jumlah_liter');
 
-        if ($timTerpilih) {
-            $totalBbmLiter = (float) TransaksiBbm::where('tim_id', $timTerpilih->id)
-                ->whereMonth('tanggal_transaksi', $bulan)
-                ->whereYear('tanggal_transaksi', $tahun)
-                ->where('status_verifikasi', TransaksiBbm::TERVERIFIKASI)
-                ->where('jenis_transaksi', TransaksiBbm::PENGGUNAAN)
-                ->sum('jumlah_liter');
+        $totalKasbon = (float) KasbonPersonil::where('tim_id', $tim->id)
+            ->where('periode_bulan', $bulan)
+            ->where('periode_tahun', $tahun)
+            ->sum('jumlah_kasbon');
 
-            $totalKasbon = (float) KasbonPersonil::where('tim_id', $timTerpilih->id)
-                ->where('periode_bulan', $bulan)
-                ->where('periode_tahun', $tahun)
-                ->sum('jumlah_kasbon');
+        $totalPengeluaranOps = (float) PengeluaranOperasionalUnit::where('tim_id', $tim->id)
+            ->where('periode_bulan', $bulan)
+            ->where('periode_tahun', $tahun)
+            ->sum('nominal');
 
-            $totalPengeluaranOps = (float) PengeluaranOperasionalUnit::where('tim_id', $timTerpilih->id)
-                ->where('periode_bulan', $bulan)
-                ->where('periode_tahun', $tahun)
-                ->sum('nominal');
-        }
+        $isPeriodeTerkunci = PenutupanPeriode::apakahTerkunci($bulan, $tahun, (int) $tim->id);
 
-        // Riwayat ekspor bulanan resmi sebelumnya (terfilter keuangan penuh & opsional filter status)
-        $statusArsip = (string) $request->input('status_arsip', 'all');
         $riwayatEkspor = EksporLaporan::with(['pengekspor', 'pengaju', 'penyetuju', 'tim.drone', 'drone', 'distrik'])
             ->where('opsi_harga', true)
             ->whereNull('tanggal_mulai')
             ->whereNull('tanggal_selesai')
-            ->when(in_array($statusArsip, [
-                EksporLaporan::STATUS_DRAFT,
-                EksporLaporan::STATUS_MENUNGGU,
-                EksporLaporan::STATUS_DISETUJUI,
-                EksporLaporan::STATUS_PERLU_REVISI,
-            ], true), fn ($q) => $q->where('status_persetujuan', $statusArsip))
+            ->where('periode_bulan', $bulan)
+            ->where('periode_tahun', $tahun)
+            ->where('tim_id', $tim->id)
             ->latest('id')
             ->paginate(10)
             ->withQueryString();
 
-        $isPeriodeTerkunci = $timTerpilih
-            ? PenutupanPeriode::apakahTerkunci($bulan, $tahun, (int) $timTerpilih->id)
-            : false;
-
-        $statusTerkunciMap = [];
-        foreach ($riwayatEkspor as $itemArsip) {
-            $kunci = $itemArsip->periode_bulan . '-' . $itemArsip->periode_tahun . '-' . ($itemArsip->tim_id ?? 0);
-            if (! isset($statusTerkunciMap[$kunci])) {
-                $statusTerkunciMap[$kunci] = PenutupanPeriode::apakahTerkunci(
-                    (int) $itemArsip->periode_bulan,
-                    (int) $itemArsip->periode_tahun,
-                    $itemArsip->tim_id ? (int) $itemArsip->tim_id : null
-                );
-            }
-        }
-
-        return view('ekspor.index', compact(
-            'riwayatEkspor', 'jumlahSiapEkspor', 'totalLuasSiapEkspor', 'totalBbmLiter', 'totalKasbon', 'totalPengeluaranOps',
-            'timTerpilih', 'distrikTerpilih', 'daftarDistrik', 'daftarTim', 'daftarDrone',
-            'bulan', 'tahun', 'distrikId', 'timId', 'droneId', 'tanggalMulai', 'tanggalSelesai', 'tampilkanHarga',
-            'isPeriodeTerkunci', 'statusTerkunciMap', 'statusArsip'
-        ));
+        return view('ekspor.unit', [
+            'periodeModel' => $periode,
+            'timTerpilih' => $tim,
+            'bulan' => $bulan,
+            'tahun' => $tahun,
+            'tanggalMulai' => $tanggalMulai,
+            'tanggalSelesai' => $tanggalSelesai,
+            'jumlahSiapEkspor' => $jumlahSiapEkspor,
+            'totalLuasSiapEkspor' => $totalLuasSiapEkspor,
+            'totalBbmLiter' => $totalBbmLiter,
+            'totalKasbon' => $totalKasbon,
+            'totalPengeluaranOps' => $totalPengeluaranOps,
+            'isPeriodeTerkunci' => $isPeriodeTerkunci,
+            'riwayatEkspor' => $riwayatEkspor,
+        ]);
     }
 
     public function ekspor(Request $request): BinaryFileResponse|RedirectResponse

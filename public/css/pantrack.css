@@ -815,10 +815,10 @@ a.kartu-metrik:hover {
 /* --- Tabel --- */
 .tabel-bungkus {
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     scrollbar-width: thin;
     scrollbar-color: #cbd5e1 #f1f5f9;
 }
-.tabel-bungkus--meluap { cursor: grab; }
 .tabel-bungkus--menyeret,
 .tabel-bungkus--menyeret * {
     cursor: grabbing !important;
@@ -833,6 +833,9 @@ a.kartu-metrik:hover {
     border-bottom: 1px solid var(--garis);
 }
 .tabel-scroll-kontrol--aktif { display: flex; }
+@media (max-width: 768px), (pointer: coarse) {
+    .tabel-scroll-kontrol--aktif { display: none !important; }
+}
 .tabel-scroll-btn {
     display: inline-flex;
     align-items: center;

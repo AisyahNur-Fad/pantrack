@@ -322,7 +322,8 @@
                 }
             }, { passive: false });
 
-            // Klik tahan & seret untuk menggeser tabel secara horizontal
+            // Klik tahan & seret untuk menggeser tabel secara horizontal (tanpa mengganggu seleksi teks klik biasa)
+            let siapSeret = false;
             let sedangSeret = false;
             let titikAwalX = 0;
             let scrollAwal = 0;
@@ -330,20 +331,27 @@
             bungkus.addEventListener('mousedown', function (e) {
                 if (e.button !== 0 || !bungkus.classList.contains('tabel-bungkus--meluap')) return;
                 if (e.target.closest('a, button, input, select, textarea, label, form')) return;
-                sedangSeret = true;
+                siapSeret = true;
+                sedangSeret = false;
                 titikAwalX = e.pageX - bungkus.offsetLeft;
                 scrollAwal = bungkus.scrollLeft;
-                bungkus.classList.add('tabel-bungkus--menyeret');
             });
 
             window.addEventListener('mousemove', function (e) {
-                if (!sedangSeret) return;
+                if (!siapSeret) return;
                 const x = e.pageX - bungkus.offsetLeft;
-                bungkus.scrollLeft = scrollAwal - (x - titikAwalX);
+                const jarak = x - titikAwalX;
+                if (!sedangSeret) {
+                    if (Math.abs(jarak) < 6) return;
+                    sedangSeret = true;
+                    bungkus.classList.add('tabel-bungkus--menyeret');
+                }
+                bungkus.scrollLeft = scrollAwal - jarak;
             });
 
             window.addEventListener('mouseup', function () {
-                if (!sedangSeret) return;
+                if (!siapSeret) return;
+                siapSeret = false;
                 sedangSeret = false;
                 bungkus.classList.remove('tabel-bungkus--menyeret');
             });

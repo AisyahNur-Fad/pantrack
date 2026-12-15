@@ -129,6 +129,12 @@ Route::middleware(['auth', 'aktif'])->group(function () {
     Route::prefix('ekspor')->group(function () {
         Route::middleware('peran:admin')->group(function () {
             Route::get('/', [\App\Http\Controllers\EksporLaporanController::class, 'index'])->name('ekspor.index');
+            Route::post('/periode', [\App\Http\Controllers\EksporLaporanController::class, 'storePeriode'])->name('ekspor.periode.store');
+            Route::get('/periode/{periode}', [\App\Http\Controllers\EksporLaporanController::class, 'showPeriode'])->name('ekspor.periode.show');
+            Route::put('/periode/{periode}', [\App\Http\Controllers\EksporLaporanController::class, 'updatePeriode'])->name('ekspor.periode.update');
+            Route::post('/periode/{periode}/toggle-status', [\App\Http\Controllers\EksporLaporanController::class, 'toggleStatusPeriode'])->name('ekspor.periode.toggle');
+            Route::delete('/periode/{periode}', [\App\Http\Controllers\EksporLaporanController::class, 'destroyPeriode'])->name('ekspor.periode.destroy');
+            Route::get('/periode/{periode}/unit/{tim}', [\App\Http\Controllers\EksporLaporanController::class, 'showUnitPeriode'])->name('ekspor.periode.unit');
             Route::post('/proses', [\App\Http\Controllers\EksporLaporanController::class, 'ekspor'])->name('ekspor.proses');
             Route::post('/ajukan-periode', [\App\Http\Controllers\EksporLaporanController::class, 'ajukanSemuaPeriode'])->name('ekspor.ajukan-periode');
             Route::post('/{ekspor}/ajukan', [\App\Http\Controllers\EksporLaporanController::class, 'ajukanAtasan'])->name('ekspor.ajukan');
