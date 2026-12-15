@@ -33,11 +33,14 @@
     {{-- Ringkasan BBM: Adaptif sesuai peran & jumlah tim --}}
     @if ($ringkasanTim->count() === 1)
         @php $itemTunggal = $ringkasanTim->first(); @endphp
-        <div class="kartu kartu--statistik mb-4 bbm-hero-tunggal">
-            <div class="flex-antara item-tengah mb-2" style="flex-wrap: wrap; gap: 10px;">
-                <div>
-                    <div class="teks-kecil teks-pudar">Sisa Saldo Resmi Tim Anda</div>
-                    <div class="teks-tebal teks-utama" style="font-size: 1.1rem;">{{ $itemTunggal['tim']->nama_tim }}</div>
+        <div class="kartu mb-4 bbm-hero-tunggal bbm-kartu-bayangan">
+            <div class="bbm-kartu-kepala bbm-kartu-kepala--emerald">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <span class="bbm-kepala-ikon" style="color: #059669;"><i class="bi bi-fuel-pump-fill"></i></span>
+                    <div>
+                        <div class="teks-kecil teks-pudar">Sisa Saldo Resmi Tim Anda</div>
+                        <div class="teks-tebal teks-utama" style="font-size: 1.05rem;">{{ $itemTunggal['tim']->nama_tim }}</div>
+                    </div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                     @if ($tabCounts['perbaikan'] > 0)
@@ -58,7 +61,7 @@
                 </div>
             </div>
 
-            <div class="flex-antara item-tengah" style="flex-wrap: wrap; gap: 16px;">
+            <div class="bbm-stat-badan flex-antara item-tengah" style="flex-wrap: wrap; gap: 16px;">
                 <div>
                     <div class="angka-besar {{ $itemTunggal['saldo'] < 0 ? 'teks-bahaya' : 'teks-utama' }}">
                         {{ number_format($itemTunggal['saldo'], 2, ',', '.') }} <span class="teks-kecil teks-biasa">Liter</span>
@@ -95,84 +98,106 @@
         {{-- 3 Kartu Aksi Cepat Minimalis --}}
         <div class="grid-statistik mb-3">
             <a href="{{ $filterMenungguAktif ? route('bbm.index') : route('bbm.index', ['status' => 'menunggu_pemeriksaan']) }}"
-               class="kartu kartu--statistik bbm-kartu-aksi {{ $filterMenungguAktif ? 'bbm-kartu-aksi--aktif' : '' }}">
-                <div class="flex-antara item-tengah mb-2">
-                    <span class="teks-kecil teks-pudar teks-tebal">Menunggu Verifikasi</span>
+               class="kartu bbm-stat-kartu bbm-kartu-aksi bbm-kartu-bayangan {{ $filterMenungguAktif ? 'bbm-kartu-aksi--aktif' : '' }}">
+                <div class="bbm-stat-kepala {{ $ringkasanGlobal['total_menunggu'] > 0 ? 'bbm-stat-kepala--amber' : 'bbm-stat-kepala--emerald' }}">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span class="bbm-stat-ikon" style="color: {{ $ringkasanGlobal['total_menunggu'] > 0 ? '#d97706' : '#059669' }};">
+                            <i class="bi bi-hourglass-split"></i>
+                        </span>
+                        <span class="bbm-stat-judul">Menunggu Verifikasi</span>
+                    </div>
                     <span class="lencana {{ $ringkasanGlobal['total_menunggu'] > 0 ? 'lencana--emas' : 'lencana--hijau' }}">
                         {{ $ringkasanGlobal['total_menunggu'] > 0 ? 'Perlu Cek' : 'Aman' }}
                     </span>
                 </div>
-                <div class="angka-besar {{ $ringkasanGlobal['total_menunggu'] > 0 ? '' : 'teks-utama' }}" style="{{ $ringkasanGlobal['total_menunggu'] > 0 ? 'color: var(--peringatan);' : '' }}">
-                    {{ $ringkasanGlobal['total_menunggu'] }} <span class="teks-kecil teks-biasa">Transaksi</span>
-                </div>
-                <div class="teks-kecil teks-pudar mt-2 flex-antara">
-                    <span>{{ $filterMenungguAktif ? 'Sedang difilter · Klik untuk tampilkan semua' : 'Klik untuk periksa antrean' }}</span>
-                    <i class="bi {{ $filterMenungguAktif ? 'bi-x-circle' : 'bi-arrow-right' }}"></i>
+                <div class="bbm-stat-badan">
+                    <div class="angka-besar {{ $ringkasanGlobal['total_menunggu'] > 0 ? '' : 'teks-utama' }}" style="{{ $ringkasanGlobal['total_menunggu'] > 0 ? 'color: var(--peringatan);' : '' }}">
+                        {{ $ringkasanGlobal['total_menunggu'] }} <span class="teks-kecil teks-biasa">Transaksi</span>
+                    </div>
+                    <div class="teks-kecil teks-pudar mt-2 flex-antara">
+                        <span>{{ $filterMenungguAktif ? 'Sedang difilter · Klik untuk tampilkan semua' : 'Klik untuk periksa antrean' }}</span>
+                        <i class="bi {{ $filterMenungguAktif ? 'bi-x-circle' : 'bi-arrow-right' }}"></i>
+                    </div>
                 </div>
             </a>
 
-            <div class="kartu kartu--statistik">
-                <div class="flex-antara item-tengah mb-2">
-                    <span class="teks-kecil teks-pudar teks-tebal">Aktivitas {{ now()->translatedFormat('F Y') }}</span>
+            <div class="kartu bbm-stat-kartu bbm-kartu-bayangan">
+                <div class="bbm-stat-kepala bbm-stat-kepala--blue">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span class="bbm-stat-ikon" style="color: #2563eb;">
+                            <i class="bi bi-activity"></i>
+                        </span>
+                        <span class="bbm-stat-judul">Aktivitas {{ now()->translatedFormat('F Y') }}</span>
+                    </div>
                     @if ($bolehLihatBiaya && $ringkasanGlobal['total_biaya_bulan_ini'] > 0)
                         <span class="lencana lencana--biru">Rp {{ number_format($ringkasanGlobal['total_biaya_bulan_ini'], 0, ',', '.') }}</span>
                     @else
                         <span class="lencana lencana--biru">Bulan Ini</span>
                     @endif
                 </div>
-                <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;">
-                    <a href="{{ $filterMasukAktif ? route('bbm.index') : route('bbm.index', ['jenis_transaksi' => 'masuk', 'bulan' => now()->month, 'tahun' => now()->year]) }}"
-                       class="bbm-pill-mutasi {{ $filterMasukAktif ? 'bbm-pill-mutasi--aktif' : '' }}">
-                        <span class="teks-kecil teks-pudar">Masuk:</span>
-                        <strong class="teks-sukses" style="font-size: 1.1rem;">+{{ number_format($ringkasanGlobal['total_masuk_bulan_ini'], 1, ',', '.') }} L</strong>
-                    </a>
-                    <a href="{{ $filterKeluarAktif ? route('bbm.index') : route('bbm.index', ['jenis_transaksi' => 'penggunaan', 'bulan' => now()->month, 'tahun' => now()->year]) }}"
-                       class="bbm-pill-mutasi {{ $filterKeluarAktif ? 'bbm-pill-mutasi--aktif' : '' }}">
-                        <span class="teks-kecil teks-pudar">Pakai:</span>
-                        <strong class="teks-bahaya" style="font-size: 1.1rem;">-{{ number_format($ringkasanGlobal['total_keluar_bulan_ini'], 1, ',', '.') }} L</strong>
-                    </a>
-                </div>
-                <div class="teks-kecil teks-pudar mt-2">
-                    Klik angka Masuk / Pakai untuk memfilter tabel
+                <div class="bbm-stat-badan">
+                    <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;">
+                        <a href="{{ $filterMasukAktif ? route('bbm.index') : route('bbm.index', ['jenis_transaksi' => 'masuk', 'bulan' => now()->month, 'tahun' => now()->year]) }}"
+                           class="bbm-pill-mutasi {{ $filterMasukAktif ? 'bbm-pill-mutasi--aktif' : '' }}">
+                            <span class="teks-kecil teks-pudar">Masuk:</span>
+                            <strong class="teks-sukses" style="font-size: 1.1rem;">+{{ number_format($ringkasanGlobal['total_masuk_bulan_ini'], 1, ',', '.') }} L</strong>
+                        </a>
+                        <a href="{{ $filterKeluarAktif ? route('bbm.index') : route('bbm.index', ['jenis_transaksi' => 'penggunaan', 'bulan' => now()->month, 'tahun' => now()->year]) }}"
+                           class="bbm-pill-mutasi {{ $filterKeluarAktif ? 'bbm-pill-mutasi--aktif' : '' }}">
+                            <span class="teks-kecil teks-pudar">Pakai:</span>
+                            <strong class="teks-bahaya" style="font-size: 1.1rem;">-{{ number_format($ringkasanGlobal['total_keluar_bulan_ini'], 1, ',', '.') }} L</strong>
+                        </a>
+                    </div>
+                    <div class="teks-kecil teks-pudar mt-2">
+                        Klik angka Masuk / Pakai untuk memfilter tabel
+                    </div>
                 </div>
             </div>
 
             <button type="button"
-                    class="kartu kartu--statistik bbm-kartu-aksi"
+                    class="kartu bbm-stat-kartu bbm-kartu-aksi bbm-kartu-bayangan"
                     style="text-align: left; width: 100%; cursor: pointer; background: var(--permukaan, #fff);"
                     onclick="bukaModalSemuaTim()">
-                <div class="flex-antara item-tengah mb-2">
-                    <span class="teks-kecil teks-pudar teks-tebal">Kondisi Stok Tim</span>
+                <div class="bbm-stat-kepala {{ $ringkasanGlobal['tim_defisit'] > 0 ? 'bbm-stat-kepala--rose' : 'bbm-stat-kepala--teal' }}">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span class="bbm-stat-ikon" style="color: {{ $ringkasanGlobal['tim_defisit'] > 0 ? '#dc2626' : '#0d9488' }};">
+                            <i class="bi bi-fuel-pump"></i>
+                        </span>
+                        <span class="bbm-stat-judul">Kondisi Stok Tim</span>
+                    </div>
                     @if ($ringkasanGlobal['tim_defisit'] > 0)
                         <span class="lencana lencana--merah">{{ $ringkasanGlobal['tim_defisit'] }} Defisit</span>
                     @else
                         <span class="lencana lencana--hijau">{{ $ringkasanGlobal['total_tim'] }} Tim</span>
                     @endif
                 </div>
-                <div class="angka-besar teks-utama">
-                    {{ $ringkasanGlobal['tim_ada_saldo'] }} <span class="teks-kecil teks-biasa">/ {{ $ringkasanGlobal['total_tim'] }} Tim Ada Saldo</span>
-                </div>
-                <div class="teks-kecil teks-pudar mt-2 flex-antara">
-                    <span>
-                        @if ($timAktifFilter)
-                            Filter aktif: <strong>{{ $timAktifFilter['tim']->nama_tim }}</strong>
-                        @else
-                            Klik untuk lihat daftar {{ $ringkasanGlobal['total_tim'] }} tim
-                        @endif
-                    </span>
-                    <i class="bi bi-window-stack"></i>
+                <div class="bbm-stat-badan">
+                    <div class="angka-besar teks-utama">
+                        {{ $ringkasanGlobal['tim_ada_saldo'] }} <span class="teks-kecil teks-biasa">/ {{ $ringkasanGlobal['total_tim'] }} Tim Ada Saldo</span>
+                    </div>
+                    <div class="teks-kecil teks-pudar mt-2 flex-antara">
+                        <span>
+                            @if ($timAktifFilter)
+                                Filter aktif: <strong>{{ $timAktifFilter['tim']->nama_tim }}</strong>
+                            @else
+                                Klik untuk lihat daftar {{ $ringkasanGlobal['total_tim'] }} tim
+                            @endif
+                        </span>
+                        <i class="bi bi-window-stack"></i>
+                    </div>
                 </div>
             </button>
         </div>
 
         {{-- Strip Saldo Tim Aktif (hanya tim yang memiliki saldo atau antrean) --}}
-        <div class="kartu mb-4" id="panel-saldo-tim">
-            <div class="kartu__kepala" style="padding: 12px 20px;">
+        <div class="kartu mb-4 bbm-kartu-bayangan" id="panel-saldo-tim">
+            <div class="kartu__kepala bbm-kartu-kepala bbm-kartu-kepala--emerald">
                 <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                    <h2 class="kartu__judul" style="font-size: 14.5px; margin: 0;">
-                        <i class="bi bi-fuel-pump teks-utama"></i> Saldo Tim Aktif
-                    </h2>
-                    <span class="teks-kecil teks-pudar">Klik <strong>Lihat</strong> untuk pop-up saldo & riwayat tim</span>
+                    <span class="bbm-kepala-ikon" style="color: #059669;"><i class="bi bi-fuel-pump"></i></span>
+                    <div>
+                        <h2 class="kartu__judul" style="font-size: 14.5px; margin: 0;">Saldo Tim Aktif</h2>
+                        <span class="teks-kecil teks-pudar">Klik <strong>Lihat</strong> untuk pop-up saldo & riwayat tim</span>
+                    </div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                     @if ($timId)
@@ -237,7 +262,11 @@
                             @if ($punyaAktivitas)
                                 @php $adaTimTampil = true; @endphp
                                 <tr class="bbm-baris-tim {{ $sedangDipilih ? 'bbm-baris-tim--aktif' : '' }}"
-                                    onclick='bukaModalDetailTim(@json($payloadTim))'>
+                                    tabindex="0"
+                                    role="button"
+                                    aria-label="Lihat detail saldo {{ $item['tim']->nama_tim }}"
+                                    onclick='bukaModalDetailTim(@json($payloadTim))'
+                                    onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
                                     <td>
                                         <span class="teks-tebal tautan-tabel">{{ $item['tim']->nama_tim }}</span>
                                         @if ($sedangDipilih)
@@ -295,7 +324,7 @@
     @endif
 
     {{-- Kartu Riwayat Transaksi dengan Tab Cepat Minimalis --}}
-    <div class="kartu">
+    <div class="kartu bbm-kartu-bayangan bbm-kartu-riwayat">
         @php
             $tabAktif = match (true) {
                 $status === 'menunggu_pemeriksaan' => 'menunggu',
@@ -388,7 +417,7 @@
         </form>
 
         <div class="tabel-bungkus">
-            <table class="tabel">
+            <table class="tabel" id="tabel-riwayat-bbm">
                 <thead>
                     <tr>
                         <th>Tanggal & Nomor</th>
@@ -680,11 +709,15 @@
                                     ];
                                 @endphp
                                 <tr class="bbm-baris-tim"
+                                    tabindex="0"
+                                    role="button"
+                                    aria-label="Lihat detail saldo {{ $item['tim']->nama_tim }}"
                                     data-nama-tim="{{ strtolower($item['tim']->nama_tim . ' ' . ($item['tim']->distrik?->nama_distrik ?? '')) }}"
                                     data-ada-saldo="{{ (float) $item['saldo'] > 0 ? '1' : '0' }}"
                                     data-defisit="{{ (float) $item['saldo'] < 0 ? '1' : '0' }}"
                                     data-menunggu="{{ $item['menunggu'] > 0 ? '1' : '0' }}"
-                                    onclick='bukaModalDetailTim(@json($payloadModal), true)'>
+                                    onclick='bukaModalDetailTim(@json($payloadModal), true)'
+                                    onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
                                     <td>
                                         <div class="teks-tebal">{{ $item['tim']->nama_tim }}</div>
                                         @if ($item['tim']->distrik)
@@ -825,17 +858,105 @@
 
     @push('gaya')
     <style>
+        .bbm-kartu-bayangan {
+            box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.09), 0 4px 10px -2px rgba(15, 23, 42, 0.04) !important;
+            border: 1px solid #e2e8f0;
+        }
         .bbm-hero-tunggal {
-            background: linear-gradient(135deg, #f3fbf7 0%, #ffffff 70%);
+            background: #ffffff;
             border-color: #c5e8d6;
+        }
+        .bbm-stat-kartu {
+            padding: 0 !important;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            background: #ffffff;
+        }
+        .bbm-stat-kepala {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 11px 16px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .bbm-stat-kepala--emerald {
+            background: linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 100%);
+            border-bottom-color: #d1fae5;
+        }
+        .bbm-stat-kepala--amber {
+            background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+            border-bottom-color: #fde68a;
+        }
+        .bbm-stat-kepala--blue {
+            background: linear-gradient(135deg, #eff6ff 0%, #e0f2fe 100%);
+            border-bottom-color: #bfdbfe;
+        }
+        .bbm-stat-kepala--teal {
+            background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%);
+            border-bottom-color: #99f6e4;
+        }
+        .bbm-stat-kepala--rose {
+            background: linear-gradient(135deg, #fef2f2 0%, #ffe4e6 100%);
+            border-bottom-color: #fecdd3;
+        }
+        .bbm-stat-ikon {
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            background: #ffffff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13.5px;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+            flex-shrink: 0;
+        }
+        .bbm-stat-judul {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .bbm-stat-badan {
+            padding: 15px 18px 16px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .bbm-kartu-kepala {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 13px 20px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .bbm-kartu-kepala--emerald {
+            background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%);
+            border-bottom-color: #d1fae5;
+        }
+        .bbm-kepala-ikon {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            background: #ffffff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.07);
+            flex-shrink: 0;
         }
         .bbm-tabs {
             display: flex;
             flex-wrap: wrap;
             gap: 6px;
-            padding: 14px 24px 0;
-            border-bottom: 1px solid var(--garis, #e2e8f0);
-            background: #fff;
+            padding: 12px 24px 0;
+            border-bottom: 1px solid #dbeafe;
+            background: linear-gradient(135deg, #eef2ff 0%, #f0f9ff 100%);
             border-top-left-radius: inherit;
             border-top-right-radius: inherit;
         }
@@ -843,21 +964,32 @@
             display: inline-flex;
             align-items: center;
             gap: 8px;
-            padding: 10px 14px;
+            padding: 10px 15px;
             font-size: 13.5px;
             font-weight: 600;
-            color: #64748b;
+            color: #475569;
+            background: rgba(219, 234, 254, 0.48);
             text-decoration: none;
-            border-bottom: 2px solid transparent;
+            border: 1px solid rgba(191, 219, 254, 0.75);
+            border-bottom: none;
+            border-top-left-radius: 10px;
+            border-top-right-radius: 10px;
             margin-bottom: -1px;
-            transition: color 0.15s ease, border-color 0.15s ease;
+            transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
         }
         .bbm-tab:hover {
-            color: var(--hijau-700, #165e45);
+            color: #065f46;
+            background: rgba(255, 255, 255, 0.78);
+            border-color: #bfdbfe;
         }
-        .bbm-tab--aktif {
-            color: var(--hijau-700, #165e45);
-            border-bottom-color: var(--hijau-600, #1b6b52);
+        .bbm-tab--aktif,
+        .bbm-tab--aktif:hover {
+            color: #065f46;
+            font-weight: 700;
+            background: #ffffff;
+            border-color: #cbd5e1;
+            border-bottom: none;
+            box-shadow: 0 -2px 8px rgba(15, 23, 42, 0.05);
         }
         .bbm-tab__angka {
             display: inline-flex;
@@ -868,8 +1000,14 @@
             padding: 0 7px;
             border-radius: 999px;
             font-size: 11.5px;
-            background: #f1f5f9;
+            background: rgba(255, 255, 255, 0.85);
+            border: 1px solid #e2e8f0;
             color: #475569;
+        }
+        .bbm-tab--aktif .bbm-tab__angka {
+            background: #ecfdf5;
+            border-color: #a7f3d0;
+            color: #065f46;
         }
         .bbm-tab__angka--emas {
             background: var(--peringatan-bg, #fef3c7);
@@ -880,7 +1018,7 @@
             color: var(--bahaya, #dc2626);
         }
         .bbm-kartu-aksi {
-            display: block;
+            display: flex;
             text-decoration: none;
             color: inherit;
             transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
@@ -888,12 +1026,11 @@
         .bbm-kartu-aksi:hover {
             transform: translateY(-2px);
             border-color: var(--hijau-500, #23966e);
-            box-shadow: 0 6px 18px rgba(20, 83, 62, 0.08);
+            box-shadow: 0 14px 28px -6px rgba(15, 23, 42, 0.13), 0 6px 12px -2px rgba(15, 23, 42, 0.06) !important;
         }
         .bbm-kartu-aksi--aktif {
             border-color: var(--hijau-600, #1b6b52);
-            background: #f2fbf7;
-            box-shadow: 0 0 0 2px rgba(27, 107, 82, 0.14);
+            box-shadow: 0 0 0 2px rgba(27, 107, 82, 0.2), 0 10px 24px -6px rgba(15, 23, 42, 0.1) !important;
         }
         .bbm-pill-mutasi {
             display: inline-flex;
@@ -910,18 +1047,36 @@
             border-color: #cbd5e1;
         }
         .bbm-pill-mutasi--aktif {
-            background: #eff6ff;
-            border-color: #93c5fd;
+            background: #dbeafe;
+            border-color: #60a5fa;
         }
         .bbm-baris-tim {
             cursor: pointer;
             transition: background-color 0.12s ease;
         }
         .bbm-baris-tim:hover td {
-            background-color: #f4faf6;
+            background-color: #ecfdf5;
         }
         .bbm-baris-tim--aktif td {
-            background-color: #ecfdf5 !important;
+            background-color: #d1fae5 !important;
+            color: #064e3b;
+        }
+        .bbm-baris-tim--aktif td:first-child {
+            box-shadow: inset 4px 0 0 #059669;
+        }
+        #tabel-riwayat-bbm tbody tr {
+            cursor: pointer;
+            transition: background-color 0.12s ease;
+        }
+        #tabel-riwayat-bbm tbody tr:hover td {
+            background-color: #f0f9ff;
+        }
+        #tabel-riwayat-bbm tbody tr.bbm-baris-terpilih td {
+            background-color: #dbeafe !important;
+            color: #1e3a8a;
+        }
+        #tabel-riwayat-bbm tbody tr.bbm-baris-terpilih td:first-child {
+            box-shadow: inset 4px 0 0 #2563eb;
         }
         .bbm-radio-kartu {
             display: inline-flex;
@@ -954,8 +1109,8 @@
             justify-content: space-between;
             gap: 12px;
             padding: 18px 24px 14px;
-            border-bottom: 1px solid var(--garis, #e2e8f0);
-            background: #fff;
+            border-bottom: 1px solid #d1fae5;
+            background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%);
             flex-shrink: 0;
         }
         .bbm-dialog__judul {
@@ -1022,6 +1177,7 @@
             border: 1px solid #e2e8f0;
             border-radius: 12px;
             padding: 12px 14px;
+            box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.06);
         }
         .bbm-modal-kotak--utama {
             background: linear-gradient(135deg, #f2fbf7 0%, #ffffff 100%);
@@ -1353,6 +1509,20 @@
                 });
             }
         });
+
+        const tbodyRiwayat = document.querySelector('#tabel-riwayat-bbm tbody');
+        if (tbodyRiwayat) {
+            tbodyRiwayat.addEventListener('click', (e) => {
+                if (e.target.closest('a, button, input, select, textarea, .tombol')) return;
+                const tr = e.target.closest('tr');
+                if (!tr || tr.querySelector('.kosong')) return;
+                const sudahTerpilih = tr.classList.contains('bbm-baris-terpilih');
+                tbodyRiwayat.querySelectorAll('tr.bbm-baris-terpilih').forEach((r) => r.classList.remove('bbm-baris-terpilih'));
+                if (!sudahTerpilih) {
+                    tr.classList.add('bbm-baris-terpilih');
+                }
+            });
+        }
     </script>
     @endpush
 @endsection

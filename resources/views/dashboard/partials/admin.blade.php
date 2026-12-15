@@ -2,6 +2,9 @@
     $admin = $ringkasan['admin'] ?? [];
     $distrikList = $ringkasan['rekapDistrik'] ?? collect();
     $maxDistrikHa = max(1, $distrikList->max(fn ($d) => max($d->luas_target, $d->luas_realisasi)));
+    $rekapTimList = ($ringkasan['rekapTim'] ?? collect())->sortByDesc('luas')->values();
+    $maxTimHa = max(1, (float) ($rekapTimList->max('luas') ?? 0));
+    $totalLuasTim = max(0, (float) $rekapTimList->sum('luas'));
     $anomaliBbm = $admin['anomaliBbm'] ?? [];
     $droneServis = $admin['droneMendekatiServis'] ?? collect();
     $spkMenunggu = (int) ($ringkasan['menunggu']['spk'] ?? 0);
@@ -90,7 +93,7 @@
             <span class="admin-kpi-kartu__label">Total Nilai Pekerjaan</span>
             <span class="admin-kpi-kartu__ikon" style="background: #fef3c7; color: #b45309;"><i class="bi bi-cash-coin"></i></span>
         </div>
-        <div class="admin-kpi-kartu__nilai">Rp {{ number_format($ringkasan['totalNilaiRealisasi'] ?? 0, 0, ',', '.') }}</div>
+        <div class="admin-kpi-kartu__nilai" title="Rp {{ number_format($ringkasan['totalNilaiRealisasi'] ?? 0, 0, ',', '.') }}"><small class="admin-kpi-kartu__prefix">Rp</small>{{ number_format($ringkasan['totalNilaiRealisasi'] ?? 0, 0, ',', '.') }}</div>
         <div class="admin-kpi-kartu__sub" style="color: #05875a; font-weight: 600;">
             {{ $format($ringkasan['luasRealisasi']) }} Ha disetujui
         </div>
@@ -101,7 +104,7 @@
             <span class="admin-kpi-kartu__label">Pengeluaran Bon Unit</span>
             <span class="admin-kpi-kartu__ikon" style="background: #f1f5f9; color: #475569;"><i class="bi bi-receipt"></i></span>
         </div>
-        <div class="admin-kpi-kartu__nilai">Rp {{ number_format($admin['totalPengeluaranBon'] ?? 0, 0, ',', '.') }}</div>
+        <div class="admin-kpi-kartu__nilai" title="Rp {{ number_format($admin['totalPengeluaranBon'] ?? 0, 0, ',', '.') }}"><small class="admin-kpi-kartu__prefix">Rp</small>{{ number_format($admin['totalPengeluaranBon'] ?? 0, 0, ',', '.') }}</div>
         <div class="admin-kpi-kartu__sub">Rental, sparepart &amp; ops</div>
     </a>
 
@@ -110,7 +113,7 @@
             <span class="admin-kpi-kartu__label">Kasbon Belum Lunas</span>
             <span class="admin-kpi-kartu__ikon" style="background: #eff6ff; color: #2563eb;"><i class="bi bi-person-lines-fill"></i></span>
         </div>
-        <div class="admin-kpi-kartu__nilai">Rp {{ number_format($admin['kasbonBelumLunas'] ?? 0, 0, ',', '.') }}</div>
+        <div class="admin-kpi-kartu__nilai" title="Rp {{ number_format($admin['kasbonBelumLunas'] ?? 0, 0, ',', '.') }}"><small class="admin-kpi-kartu__prefix">Rp</small>{{ number_format($admin['kasbonBelumLunas'] ?? 0, 0, ',', '.') }}</div>
         <div class="admin-kpi-kartu__sub">Bulan ini: Rp {{ number_format($admin['totalKasbonPeriode'] ?? 0, 0, ',', '.') }}</div>
     </a>
 
@@ -119,7 +122,7 @@
             <span class="admin-kpi-kartu__label">Drone Aktif Beroperasi</span>
             <span class="admin-kpi-kartu__ikon" style="background: #ecfdf5; color: #059669;"><i class="bi bi-cpu"></i></span>
         </div>
-        <div class="admin-kpi-kartu__nilai">{{ $admin['droneAktif'] ?? 0 }} <small style="font-size: 13px; color: #64748b; font-weight: 600;">/ {{ $admin['totalDrone'] ?? 0 }} Unit</small></div>
+        <div class="admin-kpi-kartu__nilai">{{ $admin['droneAktif'] ?? 0 }} <small class="admin-kpi-kartu__satuan">/ {{ $admin['totalDrone'] ?? 0 }} Unit</small></div>
         <div class="admin-kpi-kartu__sub" style="color: {{ $droneServis->isNotEmpty() ? '#d97706' : '#05875a' }}; font-weight: 600;">
             {{ $droneServis->isNotEmpty() ? $droneServis->count() . ' unit mendekati servis' : 'Semua unit siap terbang' }}
         </div>
@@ -130,7 +133,7 @@
             <span class="admin-kpi-kartu__label">Antrean Verifikasi</span>
             <span class="admin-kpi-kartu__ikon" style="background: #fef2f2; color: #dc2626;"><i class="bi bi-hourglass-split"></i></span>
         </div>
-        <div class="admin-kpi-kartu__nilai">{{ $spkMenunggu + $bbmMenunggu }} <small style="font-size: 13px; color: #64748b; font-weight: 600;">Menunggu</small></div>
+        <div class="admin-kpi-kartu__nilai">{{ $spkMenunggu + $bbmMenunggu }} <small class="admin-kpi-kartu__satuan">Menunggu</small></div>
         <div class="admin-kpi-kartu__sub">{{ $spkMenunggu }} SPK &middot; {{ $bbmMenunggu }} transaksi BBM</div>
     </a>
 
@@ -141,7 +144,7 @@
                 <i class="bi {{ $isTerkunci ? 'bi-lock-fill' : 'bi-unlock' }}"></i>
             </span>
         </div>
-        <div class="admin-kpi-kartu__nilai" style="font-size: 16px;">{{ $periode }}</div>
+        <div class="admin-kpi-kartu__nilai" data-max-size="16" style="font-size: 16px;" title="{{ $periode }}">{{ $periode }}</div>
         <div class="admin-kpi-kartu__sub">
             <span class="badge {{ $isTerkunci ? 'badge--merah' : 'badge--hijau' }}" style="font-size: 10.5px;">
                 {{ $isTerkunci ? 'TERKUNCI (CLOSED)' : 'TERBUKA (OPEN)' }}
@@ -150,7 +153,7 @@
     </a>
 </div>
 
-{{-- 4. Grid 4 Card Besar Sama Tinggi & Lebar (2x2) --}}
+{{-- 4. Grid Card Besar Sama Tinggi & Lebar (2 Kolom) --}}
 <div class="admin-dua-panel">
 
     {{-- 1. Kesehatan Finansial Kru & Rasio Keamanan Kasbon --}}
@@ -347,6 +350,127 @@
         </div>
     </div>
 
+    {{-- 5. Grafik Donut Distribusi Status Laporan Realisasi --}}
+    <div class="admin-panel-kartu">
+        <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--amber">
+            <div class="admin-panel-kartu__judul-wrap">
+                <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: #d97706; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                    <i class="bi bi-pie-chart-fill"></i>
+                </span>
+                <div>
+                    <h3 class="admin-panel-kartu__judul">Distribusi Status Laporan Realisasi</h3>
+                    <p class="admin-panel-kartu__sub">{{ $totalLaporan }} laporan tercatat pada periode {{ $periode }}</p>
+                </div>
+            </div>
+            <a href="{{ route('realisasi.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="text-xs font-bold text-emerald-700 hover:underline whitespace-nowrap shrink-0">Semua Laporan →</a>
+        </div>
+        <div class="chart-kartu__badan">
+            @if ($totalLaporan === 0)
+                <x-kosong rapat ikon="bi-clipboard2" judul="Belum ada laporan realisasi pada periode ini" />
+            @else
+                <div class="chart-donut-wadah">
+                    <div class="chart-donut-lingkaran">
+                        <svg viewBox="0 0 120 120" class="chart-donut-svg">
+                            <circle cx="60" cy="60" r="45" fill="none" stroke="#eef3f0" stroke-width="12" />
+                            @foreach ($donutSegmen as $kode => $seg)
+                                @if ($seg['stroke'] > 0)
+                                    <a href="{{ route('realisasi.index', ['status' => $kode, 'bulan' => $bulan, 'tahun' => $tahun]) }}"
+                                       aria-label="Lihat laporan {{ $seg['label'] }} ({{ $seg['jumlah'] }} laporan)">
+                                        <circle cx="60" cy="60" r="45" fill="none"
+                                                stroke="{{ $seg['warna'] }}"
+                                                stroke-width="12"
+                                                stroke-dasharray="{{ $seg['stroke'] }} {{ $kelilingDonut - $seg['stroke'] }}"
+                                                stroke-dashoffset="{{ $seg['offset'] }}"
+                                                class="chart-donut-segment"
+                                                title="{{ $seg['label'] }}: {{ $seg['jumlah'] }} laporan ({{ $seg['persen'] }}%)" />
+                                    </a>
+                                @endif
+                            @endforeach
+                        </svg>
+                        <a href="{{ route('realisasi.index', ['status' => 'disetujui', 'bulan' => $bulan, 'tahun' => $tahun]) }}"
+                           class="chart-donut-tengah"
+                           style="text-decoration: none; pointer-events: auto; cursor: pointer;"
+                           title="Lihat laporan berstatus Disetujui">
+                            <span class="chart-donut-tengah__persen">{{ $persenDisetujui }}%</span>
+                            <span class="chart-donut-tengah__label">Disetujui</span>
+                        </a>
+                    </div>
+
+                    <div class="chart-donut-daftar">
+                        @foreach ($donutSegmen as $kode => $seg)
+                            <a href="{{ route('realisasi.index', ['status' => $kode, 'bulan' => $bulan, 'tahun' => $tahun]) }}"
+                               class="chart-donut-baris chart-donut-baris--tautan"
+                               title="Buka daftar laporan {{ $seg['label'] }} ({{ $seg['jumlah'] }} laporan)">
+                                <span class="chart-donut-baris__label">
+                                    <span class="chart-donut-baris__titik" style="background: {{ $seg['warna'] }};"></span>
+                                    {{ $seg['label'] }}
+                                </span>
+                                <span class="chart-donut-baris__nilai">
+                                    <strong>{{ $seg['jumlah'] }}</strong>
+                                    <span class="chart-donut-baris__persen">{{ $seg['persen'] }}%</span>
+                                    <i class="bi bi-chevron-right text-slate-400 ms-1" style="font-size: 11px;"></i>
+                                </span>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+
+                <div class="chart-bar-tumpuk" title="Distribusi Status Laporan">
+                    @foreach ($donutSegmen as $kode => $seg)
+                        @if ($seg['persen'] > 0)
+                            <a href="{{ route('realisasi.index', ['status' => $kode, 'bulan' => $bulan, 'tahun' => $tahun]) }}"
+                               class="chart-bar-tumpuk__segmen"
+                               style="width: {{ $seg['persen'] }}%; background: {{ $seg['warna'] }}; display: block; height: 100%; cursor: pointer;"
+                               title="{{ $seg['label'] }}: {{ $seg['jumlah'] }} laporan ({{ $seg['persen'] }}%)"></a>
+                        @endif
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    </div>
+
+    {{-- 6. Grafik Batang Horizontal Realisasi Pekerjaan per Tim --}}
+    <div class="admin-panel-kartu">
+        <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--teal">
+            <div class="admin-panel-kartu__judul-wrap">
+                <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: #0d9488; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                    <i class="bi bi-bar-chart-steps"></i>
+                </span>
+                <div>
+                    <h3 class="admin-panel-kartu__judul">Realisasi Pekerjaan per Tim / Armada (Ha)</h3>
+                    <p class="admin-panel-kartu__sub">Total {{ $format($totalLuasTim) }} Ha dari {{ $rekapTimList->count() }} tim aktif periode {{ $periode }}</p>
+                </div>
+            </div>
+            <a href="{{ route('ekspor.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="text-xs font-bold text-emerald-700 hover:underline whitespace-nowrap shrink-0">Rekap Unit →</a>
+        </div>
+        <div class="chart-kartu__badan">
+            @if ($rekapTimList->isEmpty())
+                <x-kosong rapat ikon="bi-diagram-3" judul="Belum ada realisasi tim disetujui periode ini" />
+            @else
+                <div class="admin-hbar-daftar">
+                    @foreach ($rekapTimList as $timItem)
+                        @php
+                            $persenBar = min(100, max(4, round(($timItem->luas / $maxTimHa) * 100)));
+                            $porsiTim = $totalLuasTim > 0 ? round(($timItem->luas / $totalLuasTim) * 100, 1) : 0;
+                        @endphp
+                        <div class="admin-hbar-item" title="{{ $timItem->nama }}: {{ $format($timItem->luas) }} Ha ({{ $timItem->jumlah_baris }} entri)">
+                            <div class="admin-hbar-atas">
+                                <span class="admin-hbar-nama">{{ $timItem->nama }}</span>
+                                <span class="admin-hbar-meta">
+                                    {{ $format($timItem->luas) }} Ha
+                                    <small>({{ $porsiTim }}% &middot; {{ $timItem->jumlah_baris }} entri)</small>
+                                </span>
+                            </div>
+                            <div class="admin-hbar-trek">
+                                <div class="admin-hbar-isi" style="width: {{ $persenBar }}%;"></div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    </div>
+
 </div>
 
 {{-- Callout Info Operasional & Efisiensi BBM --}}
@@ -359,3 +483,33 @@
         <a href="{{ route('ekspor.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="font-bold text-emerald-700 hover:underline" style="margin-left: 4px;">Buka Laporan Operasional →</a>
     </div>
 </div>
+
+@push('skrip')
+<script>
+(function () {
+    function sesuaikanUkuranNilaiKpi() {
+        const elemenNilai = document.querySelectorAll('.admin-kpi-6 .admin-kpi-kartu__nilai');
+        elemenNilai.forEach(function (el) {
+            const maxAttr = parseFloat(el.dataset.maxSize || '');
+            el.style.fontSize = Number.isFinite(maxAttr) ? maxAttr + 'px' : '';
+
+            let ukuran = parseFloat(window.getComputedStyle(el).fontSize);
+            const batasMin = 11.5;
+
+            while (el.scrollWidth > el.clientWidth + 1 && ukuran > batasMin) {
+                ukuran -= 0.5;
+                el.style.fontSize = ukuran + 'px';
+            }
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', sesuaikanUkuranNilaiKpi);
+    window.addEventListener('resize', sesuaikanUkuranNilaiKpi);
+
+    const gridKpi = document.querySelector('.admin-kpi-6');
+    if (gridKpi && 'ResizeObserver' in window) {
+        new ResizeObserver(sesuaikanUkuranNilaiKpi).observe(gridKpi);
+    }
+})();
+</script>
+@endpush

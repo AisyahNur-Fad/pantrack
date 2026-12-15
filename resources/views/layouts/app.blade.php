@@ -16,6 +16,13 @@
             footer  -> partials/footer.blade.php
     --}}
     <div class="app min-h-screen bg-slate-50">
+        <div class="app-latar-belakang" aria-hidden="true">
+            <img src="{{ asset('storage/images/latar.jpeg') }}" alt="" class="app-latar-belakang__logo" loading="lazy">
+            <div class="app-latar-belakang__grid"></div>
+            <div class="app-latar-belakang__cincin app-latar-belakang__cincin--luar"></div>
+            <div class="app-latar-belakang__cincin app-latar-belakang__cincin--dalam"></div>
+        </div>
+
         @include('partials.sidebar')
 
         <div class="app__utama">

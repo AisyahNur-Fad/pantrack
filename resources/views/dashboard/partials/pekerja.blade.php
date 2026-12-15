@@ -11,71 +11,101 @@
     $persenPremi = max(0, 100 - ($persenPokok + $persenMakan));
 @endphp
 
-{{-- Row Atas: Sapaan Pekerja & Kartu Penghasilan Utama --}}
-<div class="dasbor-baris-atas">
-    {{-- Welcome Banner Pekerja --}}
-    <div class="sapaan-modern">
-        <div class="sapaan-modern__konten">
-            <span class="sapaan-modern__peran">
-                <i class="bi bi-person-badge"></i> {{ $labelPeran }} · {{ $timSaya->nama_tim ?? 'Tim Anda' }}
-            </span>
-            <h1 class="sapaan-modern__judul">{{ $sapaanWaktu }}, {{ $pengguna->nama_lengkap }}! ☀️</h1>
-            <p class="sapaan-modern__deskripsi">
-                Armada: <strong>{{ $timSaya->drone->nomor_drone ?? 'Drone Aktif' }}{{ !empty($timSaya->drone?->nama_drone) ? ' · '.$timSaya->drone->nama_drone : '' }}</strong> ({{ $timSaya->drone->tipe_drone ?? '-' }}). Pantau estimasi penghasilan premi terbang, kerjakan SPK aktif, dan catat realisasi harian Anda.
-            </p>
+{{-- Row Atas: Card Ucapan + Stok BBM Sejajar, lalu 3 Card Aksi Penuh di bawahnya --}}
+<div class="pekerja-atas-wadah">
+    <div class="pekerja-baris-atas">
+        {{-- Welcome Banner Pekerja (Ringkas: Nama & Armada) --}}
+        <div class="sapaan-modern">
+            <div class="sapaan-modern__konten">
+                <span class="sapaan-modern__peran">
+                    <i class="bi bi-person-badge"></i> {{ $labelPeran }} &middot; {{ $timSaya->nama_tim ?? 'Tim Anda' }}
+                </span>
+                <h1 class="sapaan-modern__judul" style="margin-bottom: 4px;">{{ $sapaanWaktu }}, {{ $pengguna->nama_lengkap }}!</h1>
+                <p class="sapaan-modern__deskripsi" style="margin-bottom: 0;">
+                    Armada: <strong>{{ $timSaya->drone->nomor_drone ?? 'Drone Aktif' }}{{ !empty($timSaya->drone?->nama_drone) ? ' · '.$timSaya->drone->nama_drone : '' }}</strong>
+                    @if (!empty($timSaya->drone?->tipe_drone))
+                        ({{ $timSaya->drone->tipe_drone }})
+                    @endif
+                </p>
+            </div>
             <a href="{{ route('realisasi.create') }}" class="sapaan-modern__aksi">
                 <i class="bi bi-plus-circle"></i>
                 <span>Input Realisasi Hari Ini</span>
             </a>
         </div>
-        <div class="sapaan-modern__grafik sembunyi-mobile">
-            <svg width="140" height="120" viewBox="0 0 160 140" fill="none">
-                <ellipse cx="80" cy="70" rx="24" ry="14" fill="#14513f" />
-                <ellipse cx="80" cy="68" rx="20" ry="10" fill="#1b6b52" />
-                <circle cx="80" cy="66" r="6" fill="#34ab83" />
-                <path d="M60 62 L32 40" stroke="#14513f" stroke-width="4.5" stroke-linecap="round" />
-                <path d="M100 62 L128 40" stroke="#14513f" stroke-width="4.5" stroke-linecap="round" />
-                <path d="M62 76 L34 98" stroke="#14513f" stroke-width="4.5" stroke-linecap="round" />
-                <path d="M98 76 L126 98" stroke="#14513f" stroke-width="4.5" stroke-linecap="round" />
-                <ellipse cx="30" cy="38" rx="20" ry="5" fill="#b7e6d2" stroke="#238a68" stroke-width="2" class="rotor" />
-                <circle cx="30" cy="38" r="3.5" fill="#0f3d2f" />
-                <ellipse cx="130" cy="38" rx="20" ry="5" fill="#b7e6d2" stroke="#238a68" stroke-width="2" class="rotor" />
-                <circle cx="130" cy="38" r="3.5" fill="#0f3d2f" />
-                <ellipse cx="32" cy="100" rx="20" ry="5" fill="#b7e6d2" stroke="#238a68" stroke-width="2" class="rotor" />
-                <circle cx="32" cy="100" r="3.5" fill="#0f3d2f" />
-                <ellipse cx="128" cy="100" rx="20" ry="5" fill="#b7e6d2" stroke="#238a68" stroke-width="2" class="rotor" />
-                <circle cx="128" cy="100" r="3.5" fill="#0f3d2f" />
-            </svg>
+
+        {{-- Stok BBM per Tim (Di sebelah Card Ucapan) --}}
+        <div class="admin-panel-kartu">
+            <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--teal" style="min-height: 58px; padding: 11px 16px;">
+                <div class="admin-panel-kartu__judul-wrap">
+                    <span class="admin-panel-kartu__ikon" style="width: 32px; height: 32px; font-size: 15px; background: #ffffff; color: #0d9488; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                        <i class="bi bi-fuel-pump"></i>
+                    </span>
+                    <h3 class="admin-panel-kartu__judul" style="font-size: 14px;">Stok BBM Tim</h3>
+                </div>
+                <a href="{{ route('bbm.index') }}" class="text-xs font-bold text-emerald-700 hover:underline whitespace-nowrap shrink-0">Riwayat →</a>
+            </div>
+            <div class="admin-panel-kartu__badan" style="padding: 12px 16px; justify-content: center;">
+                @forelse ($ringkasan['ringkasanBbm'] ?? [] as $b)
+                    @if ($loop->first) <div class="bbm-daftar"> @endif
+                    <div class="bbm-item">
+                        <div class="bbm-item__tim">
+                            <div class="bbm-item__ikon"><i class="bi bi-droplet-half"></i></div>
+                            <div>
+                                <div class="bbm-item__nama">{{ $b['tim']->nama_tim }}</div>
+                                <div class="bbm-item__sub">Saldo Resmi Tangki</div>
+                            </div>
+                        </div>
+                        <div class="bbm-item__saldo">
+                            <div class="bbm-item__saldo-nilai">{{ number_format($b['saldo'], 2, ',', '.') }} L</div>
+                            <div class="bbm-item__aliran">
+                                <span class="teks-sukses" title="Masuk bulan ini">+{{ number_format($b['penerimaan_bulan_ini'], 1, ',', '.') }}L</span>
+                                <span class="teks-pudar">/</span>
+                                <span class="teks-bahaya" title="Penggunaan bulan ini">-{{ number_format($b['penggunaan_bulan_ini'], 1, ',', '.') }}L</span>
+                            </div>
+                        </div>
+                    </div>
+                    @if ($loop->last) </div> @endif
+                @empty
+                    <x-kosong rapat ikon="bi-fuel-pump" judul="Belum ada data BBM tim" />
+                @endforelse
+            </div>
         </div>
     </div>
 
-    {{-- 3 Antrean Tindakan Cepat Pekerja --}}
-    <div class="antrean-grid">
-        <a href="{{ route('spk.index') }}" class="kartu-antrean kartu-antrean--biru" title="Lihat SPK Tim">
-            <div>
+    {{-- 3 Antrean Tindakan Cepat Pekerja (Di bawah Card Ucapan & Stok BBM) --}}
+    <div class="antrean-grid antrean-grid--pekerja">
+        <a href="{{ route('spk.index') }}" class="kartu-antrean kartu-antrean--biru kartu-antrean--berkepala" title="Lihat SPK Tim">
+            <div class="kartu-antrean__kepala">
+                <span class="kartu-antrean__label">SPK Tim Aktif</span>
                 <div class="kartu-antrean__ikon"><i class="bi bi-file-earmark-text"></i></div>
-                <div class="kartu-antrean__label">SPK Tim Aktif</div>
-                <div class="kartu-antrean__nilai">{{ count($pekerja['spkAktif'] ?? []) }}</div>
             </div>
-            <div class="kartu-antrean__tautan">Buka SPK <i class="bi bi-chevron-right"></i></div>
+            <div class="kartu-antrean__badan">
+                <div class="kartu-antrean__nilai" style="margin: 0;">{{ count($pekerja['spkAktif'] ?? []) }}</div>
+                <div class="kartu-antrean__tautan whitespace-nowrap">Buka SPK <i class="bi bi-chevron-right"></i></div>
+            </div>
         </a>
 
-        <a href="{{ route('realisasi.index', ['status' => 'perlu_perbaikan']) }}" class="kartu-antrean kartu-antrean--merah" title="Laporan Perlu Perbaikan">
-            <div>
+        <a href="{{ route('realisasi.index', ['status' => 'perlu_perbaikan']) }}" class="kartu-antrean kartu-antrean--merah kartu-antrean--berkepala" title="Laporan Perlu Perbaikan">
+            <div class="kartu-antrean__kepala">
+                <span class="kartu-antrean__label">Perlu Perbaikan</span>
                 <div class="kartu-antrean__ikon"><i class="bi bi-exclamation-triangle"></i></div>
-                <div class="kartu-antrean__label">Perlu Perbaikan</div>
-                <div class="kartu-antrean__nilai">{{ count($pekerja['laporanPerluPerbaikan'] ?? []) }}</div>
             </div>
-            <div class="kartu-antrean__tautan">Revisi Sekarang <i class="bi bi-chevron-right"></i></div>
+            <div class="kartu-antrean__badan">
+                <div class="kartu-antrean__nilai" style="margin: 0;">{{ count($pekerja['laporanPerluPerbaikan'] ?? []) }}</div>
+                <div class="kartu-antrean__tautan whitespace-nowrap">Revisi Sekarang <i class="bi bi-chevron-right"></i></div>
+            </div>
         </a>
 
-        <a href="{{ route('bbm.create') }}" class="kartu-antrean kartu-antrean--kuning" title="Catat BBM Tim">
-            <div>
+        <a href="{{ route('bbm.create') }}" class="kartu-antrean kartu-antrean--kuning kartu-antrean--berkepala" title="Catat BBM Tim">
+            <div class="kartu-antrean__kepala">
+                <span class="kartu-antrean__label">Catat BBM</span>
                 <div class="kartu-antrean__ikon"><i class="bi bi-fuel-pump"></i></div>
-                <div class="kartu-antrean__label">Catat BBM</div>
-                <div class="kartu-antrean__nilai"><i class="bi bi-plus-lg text-lg"></i></div>
             </div>
-            <div class="kartu-antrean__tautan">Input Bon BBM <i class="bi bi-chevron-right"></i></div>
+            <div class="kartu-antrean__badan">
+                <div class="kartu-antrean__nilai" style="margin: 0;"><i class="bi bi-plus-lg text-lg"></i></div>
+                <div class="kartu-antrean__tautan whitespace-nowrap">Input Bon BBM <i class="bi bi-chevron-right"></i></div>
+            </div>
         </a>
     </div>
 </div>
@@ -164,7 +194,7 @@
         </div>
         <div>
             <div class="kartu-kpi__label">Penghasilan Bersih (THP)</div>
-            <div class="kartu-kpi__nilai" style="font-size: 20px;">Rp {{ number_format($pekerja['estimasiBersih'] ?? 0, 0, ',', '.') }}</div>
+            <div class="kartu-kpi__nilai" title="Rp {{ number_format($pekerja['estimasiBersih'] ?? 0, 0, ',', '.') }}"><small class="admin-kpi-kartu__prefix">Rp</small>{{ number_format($pekerja['estimasiBersih'] ?? 0, 0, ',', '.') }}</div>
         </div>
         <div class="kartu-kpi__bawah">
             <div class="kartu-kpi__keterangan">
@@ -183,7 +213,7 @@
         </div>
         <div>
             <div class="kartu-kpi__label">Premi Terbang Disetujui</div>
-            <div class="kartu-kpi__nilai" style="font-size: 20px;">Rp {{ number_format($pekerja['totalPremi'] ?? 0, 0, ',', '.') }}</div>
+            <div class="kartu-kpi__nilai" title="Rp {{ number_format($pekerja['totalPremi'] ?? 0, 0, ',', '.') }}"><small class="admin-kpi-kartu__prefix">Rp</small>{{ number_format($pekerja['totalPremi'] ?? 0, 0, ',', '.') }}</div>
         </div>
         <div class="kartu-kpi__bawah">
             <div class="kartu-kpi__keterangan">
@@ -202,7 +232,7 @@
         </div>
         <div>
             <div class="kartu-kpi__label">{{ $isHelper ? 'Uang Makan Kerja' : 'Gaji Pokok & Makan' }}</div>
-            <div class="kartu-kpi__nilai" style="font-size: 20px;">Rp {{ number_format(($pekerja['gajiPokok'] ?? 0) + ($pekerja['uangMakan'] ?? 0), 0, ',', '.') }}</div>
+            <div class="kartu-kpi__nilai" title="Rp {{ number_format(($pekerja['gajiPokok'] ?? 0) + ($pekerja['uangMakan'] ?? 0), 0, ',', '.') }}"><small class="admin-kpi-kartu__prefix">Rp</small>{{ number_format(($pekerja['gajiPokok'] ?? 0) + ($pekerja['uangMakan'] ?? 0), 0, ',', '.') }}</div>
         </div>
         <div class="kartu-kpi__bawah">
             <div class="kartu-kpi__keterangan">
@@ -225,7 +255,7 @@
         </div>
         <div>
             <div class="kartu-kpi__label">Kasbon Belum Lunas</div>
-            <div class="kartu-kpi__nilai" style="font-size: 20px;">Rp {{ number_format($pekerja['kasbon'] ?? 0, 0, ',', '.') }}</div>
+            <div class="kartu-kpi__nilai" title="Rp {{ number_format($pekerja['kasbon'] ?? 0, 0, ',', '.') }}"><small class="admin-kpi-kartu__prefix">Rp</small>{{ number_format($pekerja['kasbon'] ?? 0, 0, ',', '.') }}</div>
         </div>
         <div class="kartu-kpi__bawah">
             <div class="kartu-kpi__keterangan">
@@ -280,20 +310,25 @@
     @php
         $persenBatas = min(100, round($droneInfo['persen_batas_servis'], 1));
         $warnaBatas = $droneInfo['perlu_servis'] ? '#ef4444' : ($persenBatas >= 80 ? '#f59e0b' : '#10b981');
+        $kepalaArmada = $droneInfo['perlu_servis'] ? 'admin-panel-kartu__kepala--rose' : ($persenBatas >= 80 ? 'admin-panel-kartu__kepala--amber' : 'admin-panel-kartu__kepala--emerald');
     @endphp
-    <div class="kartu-modern mb-5" style="border-left: 4px solid {{ $warnaBatas }};">
-        <div class="kartu-modern__kepala flex justify-between items-center">
-            <h3 class="kartu-modern__judul flex items-center gap-2">
-                <i class="bi bi-cpu text-emerald-600"></i>
-                Status Armada Drone Tim: <strong>{{ $droneInfo['nomor_drone'] }} &middot; {{ $droneInfo['nama_drone'] }}</strong>
-                <span class="text-xs text-slate-400 font-normal">({{ $droneInfo['tipe_drone'] ?? '-' }})</span>
-            </h3>
+    <div class="admin-panel-kartu mb-5" style="height: auto;">
+        <div class="admin-panel-kartu__kepala {{ $kepalaArmada }}">
+            <div class="admin-panel-kartu__judul-wrap">
+                <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: {{ $warnaBatas }}; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                    <i class="bi bi-cpu"></i>
+                </span>
+                <div>
+                    <h3 class="admin-panel-kartu__judul">Status Armada Drone Tim: {{ $droneInfo['nomor_drone'] }} &middot; {{ $droneInfo['nama_drone'] }}</h3>
+                    <p class="admin-panel-kartu__sub">Tipe unit: {{ $droneInfo['tipe_drone'] ?? '-' }}</p>
+                </div>
+            </div>
             <span class="badge {{ $droneInfo['perlu_servis'] ? 'badge--merah' : ($droneInfo['status_operasional'] === 'aktif' ? 'badge--hijau' : 'badge--kuning') }}">
                 <i class="bi {{ $droneInfo['perlu_servis'] ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill' }}"></i>
                 {{ $droneInfo['perlu_servis'] ? 'Waktunya Servis Berkala' : ucfirst($droneInfo['status_operasional']) }}
             </span>
         </div>
-        <div class="kartu-modern__badan" style="padding: 16px 20px;">
+        <div class="admin-panel-kartu__badan" style="padding: 16px 20px;">
             <div class="kesehatan-armada-grid">
                 {{-- Kolom 1: Jam Terbang / Luas Akumulasi --}}
                 <div>
@@ -329,17 +364,23 @@
     </div>
 @endif
 
-{{-- 2 Kolom Bawah: SPK Aktif Tim & Rincian Slip Gaji Estimasi (Disertai Grafik Komposisi) --}}
+{{-- 2 Kolom Bawah: SPK Aktif Tim & Rincian Slip Gaji Estimasi (Sama Tinggi & Lebar) --}}
 <div class="dasbor-split-bawah">
     {{-- SPK Aktif Tim --}}
-    <div class="kartu-modern">
-        <div class="kartu-modern__kepala">
-            <h3 class="kartu-modern__judul">
-                <i class="bi bi-file-earmark-play text-emerald-600"></i> SPK Aktif Tim Saya
-            </h3>
-            <a href="{{ route('spk.index') }}" class="text-xs font-bold text-emerald-700 hover:underline">Semua SPK →</a>
+    <div class="admin-panel-kartu">
+        <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--blue">
+            <div class="admin-panel-kartu__judul-wrap">
+                <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: #2563eb; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                    <i class="bi bi-file-earmark-play"></i>
+                </span>
+                <div>
+                    <h3 class="admin-panel-kartu__judul">SPK Aktif Tim Saya</h3>
+                    <p class="admin-panel-kartu__sub">Target pekerjaan lapangan siap lapor</p>
+                </div>
+            </div>
+            <a href="{{ route('spk.index') }}" class="text-xs font-bold text-emerald-700 hover:underline whitespace-nowrap shrink-0">Semua SPK →</a>
         </div>
-        <div class="kartu-modern__badan" style="padding: 0;">
+        <div class="admin-panel-kartu__badan" style="padding: 0;">
             @forelse ($pekerja['spkAktif'] ?? [] as $spk)
                 @if ($loop->first)
                     <div class="tabel-bungkus">
@@ -380,16 +421,24 @@
     </div>
 
     {{-- Rincian Estimasi Slip Gaji + Grafik Komposisi Pendapatan --}}
-    <div class="kartu-modern">
-        <div class="kartu-modern__kepala flex-antara item-tengah">
-            <h3 class="kartu-modern__judul">
-                <i class="bi bi-calculator text-emerald-600"></i> Rincian Slip Penghasilan (Estimasi)
-            </h3>
-            <span class="lencana lencana--biru teks-kecil" style="font-size: 11px; white-space: nowrap;">
-                {{ $labelPeran }} &middot; {{ $periode }}
-            </span>
+    <div class="admin-panel-kartu">
+        <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--emerald">
+            <div class="admin-panel-kartu__judul-wrap">
+                <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: #059669; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                    <i class="bi bi-calculator"></i>
+                </span>
+                <div>
+                    <h3 class="admin-panel-kartu__judul">Rincian Slip Penghasilan (Estimasi)</h3>
+                    <p class="admin-panel-kartu__sub">Periode {{ $periode }}</p>
+                </div>
+            </div>
         </div>
-        <div class="kartu-modern__badan">
+        <div class="admin-panel-kartu__badan">
+            <div style="margin-bottom: 10px;">
+                <span class="lencana lencana--biru teks-kecil" style="font-size: 11px; white-space: nowrap;">
+                    {{ $labelPeran }} &middot; {{ $periode }}
+                </span>
+            </div>
             <div class="kartu-gaji">
                 <div class="kartu-gaji__baris">
                     <span class="kartu-gaji__label">
@@ -470,12 +519,18 @@
 </div>
 
 {{-- Status Laporan Realisasi Donut Multi-Segment --}}
-<div class="chart-kartu">
-    <div class="chart-kartu__kepala">
-        <h3 class="chart-kartu__judul">
-            <i class="bi bi-pie-chart text-emerald-600"></i> Status Laporan Realisasi Tim Saya — {{ $periode }}
-        </h3>
-        <a href="{{ route('realisasi.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="text-xs font-semibold text-emerald-700 hover:underline flex items-center gap-1" title="Buka seluruh laporan realisasi periode ini">
+<div class="admin-panel-kartu" style="height: auto;">
+    <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--amber">
+        <div class="admin-panel-kartu__judul-wrap">
+            <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: #d97706; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                <i class="bi bi-pie-chart-fill"></i>
+            </span>
+            <div>
+                <h3 class="admin-panel-kartu__judul">Status Laporan Realisasi Tim Saya</h3>
+                <p class="admin-panel-kartu__sub">Rekapitulasi periode {{ $periode }}</p>
+            </div>
+        </div>
+        <a href="{{ route('realisasi.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="text-xs font-semibold text-emerald-700 hover:underline flex items-center gap-1 whitespace-nowrap shrink-0" title="Buka seluruh laporan realisasi periode ini">
             <span>Total: {{ $totalLaporan }} Laporan</span>
             <i class="bi bi-arrow-right"></i>
         </a>
@@ -546,3 +601,31 @@
         @endif
     </div>
 </div>
+
+@push('skrip')
+<script>
+(function () {
+    function sesuaikanUkuranNilaiKpiPekerja() {
+        const elemenNilai = document.querySelectorAll('.kpi-grid .kartu-kpi__nilai');
+        elemenNilai.forEach(function (el) {
+            el.style.fontSize = '';
+            let ukuran = parseFloat(window.getComputedStyle(el).fontSize);
+            const batasMin = 12;
+
+            while (el.scrollWidth > el.clientWidth + 1 && ukuran > batasMin) {
+                ukuran -= 0.5;
+                el.style.fontSize = ukuran + 'px';
+            }
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', sesuaikanUkuranNilaiKpiPekerja);
+    window.addEventListener('resize', sesuaikanUkuranNilaiKpiPekerja);
+
+    const gridKpi = document.querySelector('.kpi-grid');
+    if (gridKpi && 'ResizeObserver' in window) {
+        new ResizeObserver(sesuaikanUkuranNilaiKpiPekerja).observe(gridKpi);
+    }
+})();
+</script>
+@endpush

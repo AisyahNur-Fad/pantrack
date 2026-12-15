@@ -10,65 +10,64 @@
     $rekapUnitMap = $atasan['rekapUnitMap'] ?? [];
 @endphp
 
-<div class="dasbor-baris-atas">
-    {{-- Welcome Banner Atasan --}}
+<div class="pekerja-atas-wadah">
+    {{-- Welcome Banner Atasan (Ringkas & Rapi) --}}
     <div class="sapaan-modern">
         <div class="sapaan-modern__konten">
             <span class="sapaan-modern__peran">
                 <i class="bi bi-person-badge"></i> {{ $pengguna->label_peran }} (Mode Pantau &amp; Persetujuan)
             </span>
-            <h1 class="sapaan-modern__judul">{{ $sapaanWaktu }}, {{ $pengguna->nama_lengkap }}! ☀️</h1>
-            <p class="sapaan-modern__deskripsi">
-                Executive Overview: Pantau total pendapatan keseluruhan seluruh unit drone, total pengeluaran &amp; profit bersih, serta setujui (approve) laporan operasional yang telah disusun Admin.
+            <h1 class="sapaan-modern__judul" style="margin-bottom: 4px;">{{ $sapaanWaktu }}, {{ $pengguna->nama_lengkap }}!</h1>
+            <p class="sapaan-modern__deskripsi" style="margin-bottom: 0;">
+                Pantau pendapatan &amp; profit bersih seluruh unit drone serta setujui laporan operasional Admin.
             </p>
-            <a href="{{ route('atasan.laporan.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="sapaan-modern__aksi">
-                <i class="bi bi-check2-square"></i>
-                <span>Laporan &amp; Persetujuan ({{ $approvalStats['menunggu'] ?? 0 }} Menunggu)</span>
-            </a>
         </div>
-        <div class="sapaan-modern__grafik sembunyi-mobile">
-            <svg width="140" height="120" viewBox="0 0 160 140" fill="none">
-                <circle cx="80" cy="70" r="40" fill="#14513f" />
-                <path d="M55 75 L70 60 L85 70 L105 50" stroke="#f2b134" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-                <circle cx="105" cy="50" r="5" fill="#f2b134" />
-            </svg>
-        </div>
+        <a href="{{ route('atasan.laporan.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="sapaan-modern__aksi">
+            <i class="bi bi-check2-square"></i>
+            <span>Laporan &amp; Persetujuan ({{ $approvalStats['menunggu'] ?? 0 }} Menunggu)</span>
+        </a>
     </div>
 
-    {{-- 3 Kartu Eksekutif Cepat --}}
-    <div class="antrean-grid">
-        <div class="kartu-antrean kartu-antrean--kuning">
-            <div>
+    {{-- 3 Kartu Eksekutif Cepat (Header Berwarna & Proporsional) --}}
+    <div class="antrean-grid antrean-grid--pekerja">
+        <div class="kartu-antrean kartu-antrean--kuning kartu-antrean--berkepala">
+            <div class="kartu-antrean__kepala">
+                <span class="kartu-antrean__label">Capaian Target SPK</span>
                 <div class="kartu-antrean__ikon"><i class="bi bi-graph-up-arrow"></i></div>
-                <div class="kartu-antrean__label">Capaian Target SPK</div>
-                <div class="kartu-antrean__nilai">{{ $atasan['persenKetercapaian'] ?? 0 }}%</div>
             </div>
-            <div class="kartu-antrean__tautan">Target: {{ $format($atasan['luasTargetSpk'] ?? $ringkasan['luasTargetSpk']) }} Ha</div>
+            <div class="kartu-antrean__badan">
+                <div class="kartu-antrean__nilai" style="margin: 0;">{{ $atasan['persenKetercapaian'] ?? 0 }}%</div>
+                <div class="kartu-antrean__tautan whitespace-nowrap">Target: {{ $format($atasan['luasTargetSpk'] ?? $ringkasan['luasTargetSpk']) }} Ha</div>
+            </div>
         </div>
 
-        <div class="kartu-antrean kartu-antrean--biru">
-            <div>
+        <div class="kartu-antrean kartu-antrean--biru kartu-antrean--berkepala">
+            <div class="kartu-antrean__kepala">
+                <span class="kartu-antrean__label">Efisiensi BBM</span>
                 <div class="kartu-antrean__ikon"><i class="bi bi-droplet-half"></i></div>
-                <div class="kartu-antrean__label">Efisiensi BBM</div>
-                <div class="kartu-antrean__nilai">{{ $atasan['rasioBbmPerHa'] ?? 0 }} <small style="font-size: 13px;">L/Ha</small></div>
             </div>
-            <div class="kartu-antrean__tautan">
-                @if (isset($atasan['deltaRasioBbm']) && $atasan['deltaRasioBbm'] != 0)
-                    <span>{{ $atasan['deltaRasioBbm'] > 0 ? '+'.$atasan['deltaRasioBbm'] : $atasan['deltaRasioBbm'] }} L vs bln lalu</span>
-                @else
-                    <span>Rasio Pemakaian Armada</span>
-                @endif
+            <div class="kartu-antrean__badan">
+                <div class="kartu-antrean__nilai" style="margin: 0;">{{ $atasan['rasioBbmPerHa'] ?? 0 }} <small style="font-size: 13px;">L/Ha</small></div>
+                <div class="kartu-antrean__tautan whitespace-nowrap">
+                    @if (isset($atasan['deltaRasioBbm']) && $atasan['deltaRasioBbm'] != 0)
+                        {{ $atasan['deltaRasioBbm'] > 0 ? '+'.$atasan['deltaRasioBbm'] : $atasan['deltaRasioBbm'] }} L vs bln lalu
+                    @else
+                        Rasio Pemakaian Armada
+                    @endif
+                </div>
             </div>
         </div>
 
-        <div class="kartu-antrean kartu-antrean--hijau">
-            <div>
+        <a href="{{ route('atasan.laporan.index', ['bulan' => $bulan, 'tahun' => $tahun]) }}" class="kartu-antrean kartu-antrean--hijau kartu-antrean--berkepala" title="Buka Persetujuan Laporan">
+            <div class="kartu-antrean__kepala">
+                <span class="kartu-antrean__label">Persetujuan Laporan</span>
                 <div class="kartu-antrean__ikon"><i class="bi bi-check2-square"></i></div>
-                <div class="kartu-antrean__label">Persetujuan Laporan</div>
-                <div class="kartu-antrean__nilai">{{ $approvalStats['menunggu'] ?? 0 }} <small style="font-size: 13px;">Menunggu</small></div>
             </div>
-            <div class="kartu-antrean__tautan">{{ $approvalStats['disetujui'] ?? 0 }} disetujui · {{ $approvalStats['total'] ?? 0 }} arsip periode ini</div>
-        </div>
+            <div class="kartu-antrean__badan">
+                <div class="kartu-antrean__nilai" style="margin: 0;">{{ $approvalStats['menunggu'] ?? 0 }} <small style="font-size: 13px;">Menunggu</small></div>
+                <div class="kartu-antrean__tautan whitespace-nowrap">{{ $approvalStats['disetujui'] ?? 0 }} disetujui &middot; {{ $approvalStats['total'] ?? 0 }} arsip</div>
+            </div>
+        </a>
     </div>
 </div>
 
@@ -137,7 +136,7 @@
         </div>
         <div>
             <div class="kartu-kpi__label">Total Nilai Pekerjaan</div>
-            <div class="kartu-kpi__nilai" style="font-size: 19px;">Rp {{ number_format($atasan['totalNilai'] ?? $ringkasan['totalNilaiRealisasi'], 0, ',', '.') }}</div>
+            <div class="kartu-kpi__nilai" title="Rp {{ number_format($atasan['totalNilai'] ?? $ringkasan['totalNilaiRealisasi'], 0, ',', '.') }}"><small class="admin-kpi-kartu__prefix">Rp</small>{{ number_format($atasan['totalNilai'] ?? $ringkasan['totalNilaiRealisasi'], 0, ',', '.') }}</div>
         </div>
         <div class="kartu-kpi__bawah">
             <div class="kartu-kpi__keterangan"><span>Bruto seluruh distrik</span><i class="bi bi-calculator"></i></div>
@@ -152,7 +151,7 @@
         </div>
         <div>
             <div class="kartu-kpi__label">Hasil Bersih 80% (BAP)</div>
-            <div class="kartu-kpi__nilai" style="font-size: 19px;">Rp {{ number_format($atasan['hasilBersih80'] ?? 0, 0, ',', '.') }}</div>
+            <div class="kartu-kpi__nilai" title="Rp {{ number_format($atasan['hasilBersih80'] ?? 0, 0, ',', '.') }}"><small class="admin-kpi-kartu__prefix">Rp</small>{{ number_format($atasan['hasilBersih80'] ?? 0, 0, ',', '.') }}</div>
         </div>
         <div class="kartu-kpi__bawah">
             <div class="kartu-kpi__keterangan"><span>Porsi unit (Investor 15% · Adm 5%)</span><i class="bi bi-pie-chart"></i></div>
@@ -167,8 +166,8 @@
         </div>
         <div>
             <div class="kartu-kpi__label">Estimasi Profit Bersih</div>
-            <div class="kartu-kpi__nilai" style="font-size: 19px; color: {{ ($atasan['totalProfitBersih'] ?? 0) < 0 ? '#dc2626' : '#0f172a' }};">
-                Rp {{ number_format($atasan['totalProfitBersih'] ?? ($atasan['estimasiProfitBersih'] ?? 0), 0, ',', '.') }}
+            <div class="kartu-kpi__nilai" style="color: {{ ($atasan['totalProfitBersih'] ?? 0) < 0 ? '#dc2626' : '#0f172a' }};" title="Rp {{ number_format($atasan['totalProfitBersih'] ?? ($atasan['estimasiProfitBersih'] ?? 0), 0, ',', '.') }}">
+                <small class="admin-kpi-kartu__prefix">Rp</small>{{ number_format($atasan['totalProfitBersih'] ?? ($atasan['estimasiProfitBersih'] ?? 0), 0, ',', '.') }}
             </div>
         </div>
         <div class="kartu-kpi__bawah">
@@ -179,15 +178,20 @@
 </div>
 
 {{-- Widget Komposisi Omset & Skema Bagi Hasil Resmi BAP --}}
-<div class="kartu-modern mb-5">
-    <div class="kartu-modern__kepala flex justify-between items-center">
-        <h3 class="kartu-modern__judul flex items-center gap-2">
-            <i class="bi bi-pie-chart-fill text-emerald-600"></i>
-            Struktur Pendapatan & Distribusi Hasil BAP Resmi (80% / 15% / 5%)
-        </h3>
-        <span class="text-xs text-slate-400 font-semibold">{{ $periode }}</span>
+<div class="admin-panel-kartu" style="height: auto;">
+    <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--teal">
+        <div class="admin-panel-kartu__judul-wrap">
+            <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: #0d9488; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                <i class="bi bi-pie-chart-fill"></i>
+            </span>
+            <div>
+                <h3 class="admin-panel-kartu__judul">Struktur Pendapatan &amp; Distribusi Hasil BAP Resmi (80% / 15% / 5%)</h3>
+                <p class="admin-panel-kartu__sub">Komposisi omset pokok vs mapping dan pembagian kontrak resmi</p>
+            </div>
+        </div>
+        <span class="lencana lencana--hijau whitespace-nowrap">{{ $periode }}</span>
     </div>
-    <div class="kartu-modern__badan" style="padding: 16px 20px;">
+    <div class="admin-panel-kartu__badan" style="padding: 16px 20px;">
         <div class="bap-distribusi-grid">
             {{-- Kolom Kiri: Breakdown Pekerjaan Pokok vs Mapping Add-on --}}
             <div class="panel-klasik">
@@ -240,20 +244,26 @@
 </div>
 
 {{-- 1. Grafik Batang Komparasi Target vs Realisasi Per Distrik --}}
-<div class="chart-kartu">
-    <div class="chart-kartu__kepala">
-        <h3 class="chart-kartu__judul">
-            <i class="bi bi-bar-chart-line text-emerald-600"></i> Kinerja Target vs Realisasi per Distrik (Ha)
-        </h3>
-        <div class="chart-kartu__legenda">
-            <span class="chart-kartu__legenda-item chart-kartu__legenda-item--target">Target SPK</span>
-            <span class="chart-kartu__legenda-item chart-kartu__legenda-item--realisasi">Realisasi Disetujui</span>
+<div class="admin-panel-kartu" style="height: auto;">
+    <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--indigo">
+        <div class="admin-panel-kartu__judul-wrap">
+            <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: #4f46e5; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                <i class="bi bi-bar-chart-line"></i>
+            </span>
+            <div>
+                <h3 class="admin-panel-kartu__judul">Kinerja Target vs Realisasi per Distrik (Ha)</h3>
+                <p class="admin-panel-kartu__sub">Perbandingan target SPK terhadap realisasi disetujui</p>
+            </div>
         </div>
     </div>
     <div class="chart-kartu__badan">
         @if ($distrikList->isEmpty())
             <x-kosong rapat ikon="bi-geo-alt" judul="Belum ada data distrik periode ini" />
         @else
+            <div class="chart-kartu__legenda" style="justify-content: flex-end; margin-bottom: 12px;">
+                <span class="chart-kartu__legenda-item chart-kartu__legenda-item--target">Target SPK</span>
+                <span class="chart-kartu__legenda-item chart-kartu__legenda-item--realisasi">Realisasi Disetujui</span>
+            </div>
             <div class="chart-komparasi-area">
                 <div class="chart-komparasi-grid">
                     @foreach ($distrikList as $d)
@@ -284,13 +294,19 @@
 {{-- 2. Dua Kolom: Status Laporan Multi-Segment Donut & Produktivitas Tiap Tim --}}
 <div class="dasbor-split-bawah">
     {{-- Status Donut Multi-Segment --}}
-    <div class="chart-kartu">
-        <div class="chart-kartu__kepala">
-            <h3 class="chart-kartu__judul">
-                <i class="bi bi-pie-chart text-emerald-600"></i> Status Laporan Realisasi — {{ $periode }}
-            </h3>
-            <span class="text-xs font-semibold text-emerald-700 flex items-center gap-1">
-                <span>Total: {{ $totalLaporan }} Laporan</span>
+    <div class="admin-panel-kartu">
+        <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--amber">
+            <div class="admin-panel-kartu__judul-wrap">
+                <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: #d97706; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                    <i class="bi bi-pie-chart-fill"></i>
+                </span>
+                <div>
+                    <h3 class="admin-panel-kartu__judul">Status Laporan Realisasi</h3>
+                    <p class="admin-panel-kartu__sub">Periode {{ $periode }}</p>
+                </div>
+            </div>
+            <span class="text-xs font-semibold text-emerald-700 whitespace-nowrap shrink-0">
+                Total: {{ $totalLaporan }} Laporan
             </span>
         </div>
         <div class="chart-kartu__badan">
@@ -349,14 +365,19 @@
     </div>
 
     {{-- Tabel Ringkas Produktivitas Tiap Tim Lapangan --}}
-    <div class="kartu-modern">
-        <div class="kartu-modern__kepala">
-            <h3 class="kartu-modern__judul">
-                <i class="bi bi-people text-emerald-600"></i> Produktivitas Tiap Tim Lapangan
-            </h3>
-            <span class="text-xs text-slate-400 font-semibold">{{ $periode }}</span>
+    <div class="admin-panel-kartu">
+        <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--blue">
+            <div class="admin-panel-kartu__judul-wrap">
+                <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: #2563eb; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                    <i class="bi bi-people-fill"></i>
+                </span>
+                <div>
+                    <h3 class="admin-panel-kartu__judul">Produktivitas Tiap Tim Lapangan</h3>
+                    <p class="admin-panel-kartu__sub">Rekap petak &amp; luas disetujui {{ $periode }}</p>
+                </div>
+            </div>
         </div>
-        <div class="kartu-modern__badan" style="padding: 0;">
+        <div class="admin-panel-kartu__badan" style="padding: 0;">
             @forelse ($ringkasan['rekapTim'] as $baris)
                 @if ($loop->first)
                     <div class="tabel-bungkus"><table class="tabel-mini-modern"><thead><tr><th>Tim</th><th class="angka">Baris Petak</th><th class="angka">Realisasi (Ha)</th></tr></thead><tbody>
@@ -375,16 +396,20 @@
 </div>
 
 {{-- 3. Rekap Total Keuangan Keseluruhan Per Unit Drone (Mode Pantau Atasan) --}}
-<div class="kartu-modern mt-5 mb-5">
-    <div class="kartu-modern__kepala flex justify-between items-center flex-wrap gap-2">
-        <div>
-            <h3 class="kartu-modern__judul flex items-center gap-2">
-                <i class="bi bi-buildings text-emerald-600"></i> Ringkasan Pendapatan &amp; Profit Keseluruhan Per Unit ({{ $periode }})
-            </h3>
+<div class="admin-panel-kartu" style="height: auto;">
+    <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--emerald">
+        <div class="admin-panel-kartu__judul-wrap">
+            <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: #059669; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                <i class="bi bi-buildings"></i>
+            </span>
+            <div>
+                <h3 class="admin-panel-kartu__judul">Ringkasan Pendapatan &amp; Profit Keseluruhan Per Unit ({{ $periode }})</h3>
+                <p class="admin-panel-kartu__sub">Akumulasi pendapatan, pengeluaran bon, dan profit bersih seluruh armada</p>
+            </div>
         </div>
-        <span class="lencana lencana--netral">{{ count($rekapPerUnit) }} Unit Aktif</span>
+        <span class="lencana lencana--netral whitespace-nowrap shrink-0">{{ count($rekapPerUnit) }} Unit Aktif</span>
     </div>
-    <div class="kartu-modern__badan" style="padding: 0;">
+    <div class="admin-panel-kartu__badan" style="padding: 0;">
         @if ($rekapPerUnit === [])
             <x-kosong rapat ikon="bi-bar-chart" judul="Belum ada rekap keuangan unit pada periode ini" />
         @else
@@ -431,14 +456,45 @@
     </div>
 </div>
 
+@push('skrip')
+<script>
+(function () {
+    function sesuaikanUkuranNilaiKpiAtasan() {
+        const elemenNilai = document.querySelectorAll('.kpi-grid--4 .kartu-kpi__nilai');
+        elemenNilai.forEach(function (el) {
+            el.style.fontSize = '';
+            let ukuran = parseFloat(window.getComputedStyle(el).fontSize);
+            const batasMin = 12;
+
+            while (el.scrollWidth > el.clientWidth + 1 && ukuran > batasMin) {
+                ukuran -= 0.5;
+                el.style.fontSize = ukuran + 'px';
+            }
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', sesuaikanUkuranNilaiKpiAtasan);
+    window.addEventListener('resize', sesuaikanUkuranNilaiKpiAtasan);
+
+    const gridKpi = document.querySelector('.kpi-grid--4');
+    if (gridKpi && 'ResizeObserver' in window) {
+        new ResizeObserver(sesuaikanUkuranNilaiKpiAtasan).observe(gridKpi);
+    }
+})();
+</script>
+@endpush
+
 {{-- 4. Persetujuan Laporan Operasional yang Dibuat Admin --}}
-<div id="persetujuan-atasan" class="kartu-modern">
-    <div class="kartu-modern__kepala flex justify-between items-center flex-wrap gap-2">
-        <div>
-            <h3 class="kartu-modern__judul flex items-center gap-2">
-                <i class="bi bi-check2-circle text-emerald-600"></i> Persetujuan Laporan Operasional Admin — {{ $periode }}
-            </h3>
-            <p class="teks-pudar teks-kecil mb-0">Atasan memantau berkas laporan yang sudah dibuat Admin lalu menyetujui (Approve) atau meminta revisi.</p>
+<div id="persetujuan-atasan" class="admin-panel-kartu" style="height: auto;">
+    <div class="admin-panel-kartu__kepala {{ ($approvalStats['menunggu'] ?? 0) > 0 ? 'admin-panel-kartu__kepala--rose' : 'admin-panel-kartu__kepala--blue' }}">
+        <div class="admin-panel-kartu__judul-wrap">
+            <span class="admin-panel-kartu__ikon" style="background: #ffffff; color: {{ ($approvalStats['menunggu'] ?? 0) > 0 ? '#dc2626' : '#2563eb' }}; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                <i class="bi bi-check2-circle"></i>
+            </span>
+            <div>
+                <h3 class="admin-panel-kartu__judul">Persetujuan Laporan Operasional Admin — {{ $periode }}</h3>
+                <p class="admin-panel-kartu__sub">Pantau berkas laporan yang diterbitkan Admin untuk disetujui atau direvisi</p>
+            </div>
         </div>
         <div class="flex gap-2 items-center flex-wrap">
             <span class="lencana lencana--kuning">{{ $approvalStats['menunggu'] ?? 0 }} Menunggu</span>
@@ -448,7 +504,7 @@
             </a>
         </div>
     </div>
-    <div class="kartu-modern__badan" style="padding: 0;">
+    <div class="admin-panel-kartu__badan" style="padding: 0;">
         @if ($daftarLaporanPeriode->isEmpty())
             <x-kosong rapat ikon="bi-file-earmark-check" judul="Belum ada laporan operasional Admin yang diterbitkan pada periode ini" />
         @else
@@ -522,3 +578,31 @@
         @endif
     </div>
 </div>
+
+@push('skrip')
+<script>
+(function () {
+    function sesuaikanUkuranNilaiKpiAtasan() {
+        const elemenNilai = document.querySelectorAll('.kpi-grid--4 .kartu-kpi__nilai');
+        elemenNilai.forEach(function (el) {
+            el.style.fontSize = '';
+            let ukuran = parseFloat(window.getComputedStyle(el).fontSize);
+            const batasMin = 12;
+
+            while (el.scrollWidth > el.clientWidth + 1 && ukuran > batasMin) {
+                ukuran -= 0.5;
+                el.style.fontSize = ukuran + 'px';
+            }
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', sesuaikanUkuranNilaiKpiAtasan);
+    window.addEventListener('resize', sesuaikanUkuranNilaiKpiAtasan);
+
+    const gridKpi = document.querySelector('.kpi-grid--4');
+    if (gridKpi && 'ResizeObserver' in window) {
+        new ResizeObserver(sesuaikanUkuranNilaiKpiAtasan).observe(gridKpi);
+    }
+})();
+</script>
+@endpush

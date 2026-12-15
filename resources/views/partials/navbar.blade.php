@@ -1,5 +1,10 @@
 {{-- Navbar atas: tombol menu (mobile), judul halaman, tanggal, dan menu pengguna. --}}
-@php($pengguna = auth()->user())
+@php
+    $pengguna = auth()->user();
+    $jumlahNotif = (int) ($totalAntreanNotif ?? 0);
+    $labelNotifBase = $pengguna->adalahAtasan() ? 'Laporan Menunggu Persetujuan' : 'Antrean Pemeriksaan';
+    $labelNotif = $jumlahNotif > 0 ? "{$labelNotifBase} ({$jumlahNotif})" : $labelNotifBase;
+@endphp
 <header class="navbar">
     <button type="button" class="navbar__menu" data-sidebar-toggle aria-label="Buka menu mobile">
         <i class="bi bi-list"></i>
@@ -20,13 +25,16 @@
 
     <a href="{{ $pengguna->adalahAtasan() ? route('atasan.laporan.index', ['status' => 'belum_disetujui']) : route('realisasi.index') }}"
        class="navbar__notif-tombol"
-       title="{{ $pengguna->adalahAtasan() ? 'Laporan Menunggu Persetujuan' : 'Antrean Pemeriksaan' }}">
-        <i class="bi bi-bell"></i>
-        <span class="navbar__notif-titik"></span>
+       title="{{ $labelNotif }}"
+       aria-label="{{ $labelNotif }}">
+        <i class="bi bi-bell" aria-hidden="true"></i>
+        @if ($jumlahNotif > 0)
+            <span class="navbar__notif-titik" aria-hidden="true"></span>
+        @endif
     </a>
 
     <div class="dropdown" data-dropdown>
-        <button type="button" class="pengguna-tombol" data-dropdown-tombol aria-haspopup="true">
+        <button type="button" class="pengguna-tombol" data-dropdown-tombol aria-haspopup="true" aria-expanded="false">
             <span class="avatar">{{ $pengguna->inisial }}</span>
             <span class="pengguna-tombol__teks">
                 <span class="pengguna-tombol__nama">{{ $pengguna->nama_lengkap }}</span>

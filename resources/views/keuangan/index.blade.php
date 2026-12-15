@@ -7,7 +7,7 @@
         judul="Keuangan & Bon Operasional Unit Drone"
         deskripsi="Pencatatan kas operasional, suku cadang (sparepart), rental ketek, konsumsi ransum, dan kasbon kru lapangan untuk penyusunan laporan operasional unit resmi."
         ikon="bi-wallet2">
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
             @if ($isTerkunci)
                 <button type="button" class="tombol tombol--pudar" disabled title="Periode pembukuan telah ditutup. Buka kembali periode untuk mencatat pengeluaran.">
                     <i class="bi bi-lock"></i> Catat Pengeluaran Unit
@@ -54,7 +54,7 @@
                                 <span class="teks-pudar">({{ $penutupanPeriode->catatan }})</span>
                             @endif
                         </p>
-                        <small class="d-block mt-1" style="color: #991b1b;">
+                        <small class="block mt-1" style="color: #991b1b;">
                             <i class="bi bi-info-circle-fill"></i> <strong>Ketentuan Periode Tutup:</strong> Kasbon personil yang sudah tercatat <em>tetap terhitung penuh</em> dalam penjumlahan pembukuan & slip gaji. Namun penambahan kasbon atau pengeluaran baru dilarang.
                         </small>
                     </div>
@@ -100,7 +100,7 @@
     {{-- Filter Periode & Unit Tim --}}
     <div class="kartu mb-4">
         <div class="kartu__badan">
-            <form method="GET" action="{{ route('keuangan.index') }}" class="grid-form align-items-end">
+            <form method="GET" action="{{ route('keuangan.index') }}" class="grid-form items-end">
                 <x-field label="Unit Tim Drone" for="tim_id">
                     <select id="tim_id" name="tim_id" class="masukan" onchange="this.form.submit()">
                         @foreach ($daftarTim as $t)
@@ -130,7 +130,7 @@
                 </x-field>
 
                 <div class="form-grup">
-                    <button type="submit" class="tombol tombol--garis w-100">
+                    <button type="submit" class="tombol tombol--utama w-full">
                         <i class="bi bi-filter"></i> Terapkan Filter
                     </button>
                 </div>
@@ -152,52 +152,52 @@
     {{-- Kartu Ringkasan Biaya Unit Periode Ini --}}
     <div class="grid-form mb-4">
         <div class="kartu kartu--pudar p-3">
-            <span class="teks-pudar teks-kecil d-block">Operasional Lapangan &amp; BBM</span>
+            <span class="teks-pudar teks-kecil block">Operasional Lapangan &amp; BBM</span>
             <strong class="teks-besar teks-utama">Rp {{ number_format($totalOperasional + $totalBbmOtomatis, 0, ',', '.') }}</strong>
-            <small class="teks-pudar d-block mt-1">Kas lapangan (Rp {{ number_format($totalOperasional, 0, ',', '.') }}) + BBM (Rp {{ number_format($totalBbmOtomatis, 0, ',', '.') }})</small>
+            <small class="teks-pudar block mt-1">Kas lapangan (Rp {{ number_format($totalOperasional, 0, ',', '.') }}) + BBM (Rp {{ number_format($totalBbmOtomatis, 0, ',', '.') }})</small>
         </div>
 
         <div class="kartu kartu--pudar p-3">
-            <span class="teks-pudar teks-kecil d-block">Suku Cadang / Sparepart</span>
+            <span class="teks-pudar teks-kecil block">Suku Cadang / Sparepart</span>
             <strong class="teks-besar" style="color: #0284c7;">Rp {{ number_format($totalSparepart, 0, ',', '.') }}</strong>
-            <small class="teks-pudar d-block mt-1">Pembelian sparepart resmi (No. PI)</small>
+            <small class="teks-pudar block mt-1">Pembelian sparepart resmi (No. PI)</small>
         </div>
 
         <div class="kartu kartu--pudar p-3">
-            <span class="teks-pudar teks-kecil d-block">Total Kasbon Personil</span>
+            <span class="teks-pudar teks-kecil block">Total Kasbon Personil</span>
             <strong class="teks-besar" style="color: #ea580c;">Rp {{ number_format($totalKasbonKru, 0, ',', '.') }}</strong>
-            <small class="teks-pudar d-block mt-1">Potongan kasbon pilot, helper, & pelangsir</small>
+            <small class="teks-pudar block mt-1">Potongan kasbon pilot, helper, & pelangsir</small>
         </div>
 
         <div class="kartu kartu--pudar p-3">
-            <span class="teks-pudar teks-kecil d-block">Bon Ransum & Kantin</span>
+            <span class="teks-pudar teks-kecil block">Bon Ransum & Kantin</span>
             <strong class="teks-besar" style="color: #16a34a;">Rp {{ number_format($totalRansumKantin, 0, ',', '.') }}</strong>
-            <small class="teks-pudar d-block mt-1">Katering tim & bon kantin distrik</small>
+            <small class="teks-pudar block mt-1">Katering tim & bon kantin distrik</small>
         </div>
 
         <div class="kartu kartu--pudar p-3">
-            <span class="teks-pudar teks-kecil d-block">Rental Mobil, Ketek & Langsir</span>
+            <span class="teks-pudar teks-kecil block">Rental Mobil, Ketek & Langsir</span>
             <strong class="teks-besar" style="color: #7c3aed;">Rp {{ number_format($totalRentalMobil + $totalRentalKetek + $totalUpahLangsir, 0, ',', '.') }}</strong>
-            <small class="teks-pudar d-block mt-1">Sewa mobil, perahu ketek, & upah langsir</small>
+            <small class="teks-pudar block mt-1">Sewa mobil, perahu ketek, & upah langsir</small>
         </div>
 
         <div class="kartu kartu--pudar p-3">
-            <span class="teks-pudar teks-kecil d-block">Bon Pribadi & Lain-lain</span>
+            <span class="teks-pudar teks-kecil block">Bon Pribadi & Lain-lain</span>
             <strong class="teks-besar" style="color: #dc2626;">Rp {{ number_format($totalBonPribadi + $totalLainLain, 0, ',', '.') }}</strong>
-            <small class="teks-pudar d-block mt-1">Bon pribadi owner (Rp {{ number_format($totalBonPribadi, 0, ',', '.') }}) &amp; lain-lain (Rp {{ number_format($totalLainLain, 0, ',', '.') }})</small>
+            <small class="teks-pudar block mt-1">Bon pribadi owner (Rp {{ number_format($totalBonPribadi, 0, ',', '.') }}) &amp; lain-lain (Rp {{ number_format($totalLainLain, 0, ',', '.') }})</small>
         </div>
 
         <div class="kartu kartu--pudar p-3">
-            <span class="teks-pudar teks-kecil d-block">Angsuran, Aset, Maint. &amp; Ujroh</span>
+            <span class="teks-pudar teks-kecil block">Angsuran, Aset, Maint. &amp; Ujroh</span>
             <strong class="teks-besar" style="color: #0f766e;">Rp {{ number_format($totalBiayaKhusus ?? 0, 0, ',', '.') }}</strong>
-            <small class="teks-pudar d-block mt-1">Angsuran (Rp {{ number_format($totalAngsuranMobil ?? 0, 0, ',', '.') }}), Aset (Rp {{ number_format($totalAset ?? 0, 0, ',', '.') }}), Maint. &amp; Ujroh (Rp {{ number_format(($totalMaintenance ?? 0) + ($totalUjroh ?? 0), 0, ',', '.') }})</small>
+            <small class="teks-pudar block mt-1">Angsuran (Rp {{ number_format($totalAngsuranMobil ?? 0, 0, ',', '.') }}), Aset (Rp {{ number_format($totalAset ?? 0, 0, ',', '.') }}), Maint. &amp; Ujroh (Rp {{ number_format(($totalMaintenance ?? 0) + ($totalUjroh ?? 0), 0, ',', '.') }})</small>
         </div>
     </div>
 
     @if (($rekapVendorKantin ?? collect())->isNotEmpty())
         <div class="kartu mb-4">
-            <div class="kartu__kepala flex-antara item-tengah">
-                <h3 class="kartu__judul"><i class="bi bi-shop teks-utama"></i> Direktori Tagihan Warung &amp; Kantin Periode Ini</h3>
+            <div class="kartu__kepala kartu__kepala--amber flex-antara item-tengah">
+                <h3 class="kartu__judul"><i class="bi bi-shop" style="color: #d97706;"></i> Direktori Tagihan Warung &amp; Kantin Periode Ini</h3>
             </div>
             <div class="tabel-bungkus">
                 <table class="tabel">
@@ -228,9 +228,9 @@
 
     {{-- Tabel 1: Rincian Pengeluaran Operasional Unit --}}
     <div class="kartu mb-4">
-        <div class="kartu__kepala flex-antara item-tengah">
+        <div class="kartu__kepala kartu__kepala--blue flex-antara item-tengah">
             <h3 class="kartu__judul">
-                <i class="bi bi-receipt teks-utama"></i> Buku Pengeluaran Operasional Unit ({{ $daftarPengeluaran->count() }} Transaksi)
+                <i class="bi bi-receipt" style="color: #2563eb;"></i> Buku Pengeluaran Operasional Unit ({{ $daftarPengeluaran->count() }} Transaksi)
             </h3>
             @if ($isTerkunci)
                 <span class="lencana lencana--merah" title="Periode ditutup: Penambahan pengeluaran dinonaktifkan">
@@ -309,7 +309,7 @@
                                 @if ($isTerkunci)
                                     <span class="teks-pudar teks-kecil"><i class="bi bi-lock"></i> Terkunci</span>
                                 @else
-                                    <div class="flex gap-1 justify-content-end">
+                                    <div class="flex gap-1 justify-end">
                                         <a href="{{ route('keuangan.pengeluaran.edit', $p) }}" class="tombol tombol--garis tombol--kecil" title="Ubah">
                                             <i class="bi bi-pencil"></i>
                                         </a>
@@ -340,7 +340,7 @@
 
     {{-- Tabel 2: Transaksi BBM Solar Terverifikasi (Sinkron Otomatis dari Modul BBM) --}}
     <div class="kartu mb-4">
-        <div class="kartu__kepala flex-antara item-tengah">
+        <div class="kartu__kepala kartu__kepala--emerald flex-antara item-tengah">
             <h3 class="kartu__judul">
                 <i class="bi bi-fuel-pump-fill" style="color: #059669;"></i> Transaksi BBM Solar Terverifikasi ({{ $daftarBbm->count() }} Transaksi &bull; Rp {{ number_format($totalBbmOtomatis, 0, ',', '.') }})
             </h3>
@@ -395,9 +395,9 @@
 
     {{-- Tabel 3: Rincian Kasbon Personil Tim --}}
     <div class="kartu">
-        <div class="kartu__kepala flex-antara item-tengah">
+        <div class="kartu__kepala kartu__kepala--teal flex-antara item-tengah">
             <h3 class="kartu__judul">
-                <i class="bi bi-person-dash teks-utama"></i> Buku Kasbon Personil Tim ({{ $daftarKasbon->count() }} Penarikan &bull; Rp {{ number_format($totalKasbonKru, 0, ',', '.') }})
+                <i class="bi bi-person-dash" style="color: #0d9488;"></i> Buku Kasbon Personil Tim ({{ $daftarKasbon->count() }} Penarikan &bull; Rp {{ number_format($totalKasbonKru, 0, ',', '.') }})
             </h3>
             @if ($isTerkunci)
                 <span class="lencana lencana--merah" title="Periode ditutup: Penambahan kasbon baru dikunci, kasbon yang ada tetap terhitung otomatis">

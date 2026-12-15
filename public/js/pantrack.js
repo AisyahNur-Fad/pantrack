@@ -53,11 +53,14 @@
         document.querySelectorAll('[data-dropdown].dropdown--buka').forEach(function (dd) {
             if (!tombol || dd !== tombol.closest('[data-dropdown]')) {
                 dd.classList.remove('dropdown--buka');
+                dd.querySelector('[data-dropdown-tombol]')?.setAttribute('aria-expanded', 'false');
             }
         });
 
         if (tombol) {
-            tombol.closest('[data-dropdown]').classList.toggle('dropdown--buka');
+            const dd = tombol.closest('[data-dropdown]');
+            const terbuka = dd.classList.toggle('dropdown--buka');
+            tombol.setAttribute('aria-expanded', terbuka ? 'true' : 'false');
         }
     });
 
@@ -65,7 +68,10 @@
     document.addEventListener('keydown', function (e) {
         if (e.key !== 'Escape') return;
         body.classList.remove('sidebar-terbuka');
-        document.querySelectorAll('[data-dropdown]').forEach(function (dd) { dd.classList.remove('dropdown--buka'); });
+        document.querySelectorAll('[data-dropdown]').forEach(function (dd) {
+            dd.classList.remove('dropdown--buka');
+            dd.querySelector('[data-dropdown-tombol]')?.setAttribute('aria-expanded', 'false');
+        });
     });
 
     /* --- Notifikasi: tombol tutup dan hilang otomatis untuk pesan sukses --- */
@@ -129,12 +135,27 @@
         }
     });
 
-    /* --- Mencegah kirim ganda: tombol submit dinonaktifkan sesaat setelah formulir dikirim --- */
+    /* --- Auto-submit filter dengan atribut data-kirim-otomatis --- */
+    document.addEventListener('change', function (e) {
+        const kontrol = e.target.closest('[data-kirim-otomatis]');
+        if (!kontrol || !kontrol.form) return;
+        if (typeof kontrol.form.requestSubmit === 'function') {
+            kontrol.form.requestSubmit();
+        } else {
+            kontrol.form.submit();
+        }
+    });
+
+    /* --- Mencegah kirim ganda: tombol submit dinonaktifkan & tampilkan spinner saat formulir dikirim --- */
     document.addEventListener('submit', function (e) {
         if (e.defaultPrevented) return;
         const tombol = e.target.querySelector('button[type="submit"][data-cegah-ganda]');
         if (tombol) {
-            setTimeout(function () { tombol.disabled = true; }, 0);
+            setTimeout(function () {
+                tombol.disabled = true;
+                tombol.setAttribute('aria-busy', 'true');
+                tombol.innerHTML = '<span class="spinner-putar" aria-hidden="true"></span> Memproses…';
+            }, 0);
         }
     });
 

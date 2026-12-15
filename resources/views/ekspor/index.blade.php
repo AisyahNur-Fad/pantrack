@@ -16,7 +16,7 @@
     {{-- 1. Bar Filter & Strip Identitas Unit (Ringkas Menyatu) --}}
     <div class="kartu mb-4">
         <div class="kartu__badan" style="padding: 16px 20px;">
-            <form method="GET" action="{{ route('ekspor.index') }}" class="grid-form align-items-end mb-3" id="form-filter">
+            <form method="GET" action="{{ route('ekspor.index') }}" class="grid-form items-end mb-3" id="form-filter">
                 <input type="hidden" name="status_arsip" value="{{ $statusArsip }}">
                 <x-field label="Unit Drone Operasional" for="tim_id" :wajib="true">
                     <select id="tim_id" name="tim_id" class="masukan" onchange="this.form.submit()">
@@ -99,16 +99,52 @@
     {{-- 3. Dua Jalur Berdampingan: Kiri (Keuangan Bulanan) & Kanan (Cek Lampiran Kapan Pun) --}}
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
         {{-- Kolom Kiri: Terbitkan Keuangan Bulanan Resmi --}}
-        <div class="kartu" style="border-top: 4px solid #16a34a;">
-            <div class="kartu__kepala" style="padding: 14px 18px;">
+        @php
+            $adaTiketSiap = $jumlahSiapEkspor > 0;
+            $syaratKeuanganLengkap = $adaTiketSiap && $isPeriodeTerkunci;
+        @endphp
+        <div class="kartu {{ $syaratKeuanganLengkap ? '' : 'kartu--terkunci' }}">
+            <div class="kartu__kepala {{ $syaratKeuanganLengkap ? 'kartu__kepala--emerald' : 'kartu__kepala--abu' }} flex justify-between items-center flex-wrap gap-2" style="padding: 14px 18px;">
                 <div>
-                    <h3 class="kartu__judul"><i class="bi bi-calendar2-check teks-utama"></i> Laporan Keuangan Bulanan Resmi</h3>
+                    <h3 class="kartu__judul">
+                        <i class="bi {{ $syaratKeuanganLengkap ? 'bi-calendar2-check teks-utama' : 'bi-lock-fill text-slate-500' }}"></i>
+                        Laporan Keuangan Bulanan Resmi
+                    </h3>
                     <p class="teks-pudar teks-sangat-kecil mb-0 mt-0.5">
                         Siklus penuh <strong>{{ $namaPeriode }}</strong> &bull; Alur: ① Closing Keuangan → ② Terbitkan → ③ Ajukan ke Atasan
                     </p>
                 </div>
+                @if (! $syaratKeuanganLengkap)
+                    <span class="lencana lencana--abu" title="Selesaikan syarat di bawah untuk membuka fitur ini">
+                        <i class="bi bi-lock-fill"></i> Terkunci
+                    </span>
+                @endif
             </div>
             <div class="kartu__badan" style="padding: 16px 18px;">
+                @if (! $syaratKeuanganLengkap)
+                    <div class="mb-3 p-3 rounded-xl border border-slate-200 bg-white/80 text-xs text-slate-600 space-y-1.5">
+                        <div class="font-semibold text-slate-700">Syarat penerbitan belum terpenuhi:</div>
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <span>
+                                <i class="bi {{ $adaTiketSiap ? 'bi-check-circle-fill text-emerald-600' : 'bi-circle text-slate-400' }}"></i>
+                                Ada tiket realisasi disetujui ({{ $jumlahSiapEkspor }} tiket)
+                            </span>
+                            @if (! $adaTiketSiap)
+                                <a href="{{ route('realisasi.index', ['tim_id' => $timTerpilih?->id, 'bulan' => $bulan, 'tahun' => $tahun]) }}" class="font-semibold text-emerald-700 hover:underline">Cek Realisasi →</a>
+                            @endif
+                        </div>
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <span>
+                                <i class="bi {{ $isPeriodeTerkunci ? 'bi-check-circle-fill text-emerald-600' : 'bi-lock text-slate-400' }}"></i>
+                                Periode keuangan sudah Closing (CLOSED)
+                            </span>
+                            @if (! $isPeriodeTerkunci && $timTerpilih)
+                                <a href="{{ route('keuangan.index', ['tim_id' => $timTerpilih->id, 'bulan' => $bulan, 'tahun' => $tahun]) }}" class="font-semibold text-emerald-700 hover:underline">Closing Sekarang →</a>
+                            @endif
+                        </div>
+                    </div>
+                @endif
+
                 <form method="POST" action="{{ route('ekspor.proses') }}" id="form-ekspor">
                     @csrf
                     <input type="hidden" name="tim_id" value="{{ $timTerpilih?->id }}">
@@ -117,11 +153,22 @@
                     <input type="hidden" name="tampilkan_harga" value="1">
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <button type="submit" name="format" value="excel" class="tombol tombol--utama w-100" @disabled($jumlahSiapEkspor == 0)>
-                            <i class="bi bi-file-earmark-excel me-1"></i> Terbitkan Buku Besar Bulanan (.xlsx)
+                        <button type="submit"
+                                name="format"
+                                value="excel"
+                                class="tombol {{ $syaratKeuanganLengkap ? 'tombol--utama' : 'tombol--pudar' }} w-full"
+                                @disabled(! $syaratKeuanganLengkap)
+                                title="{{ $syaratKeuanganLengkap ? 'Terbitkan Buku Besar Bulanan (.xlsx)' : 'Terkunci: Pastikan ada tiket disetujui dan periode sudah Closing' }}">
+                            <i class="bi {{ $syaratKeuanganLengkap ? 'bi-file-earmark-excel' : 'bi-lock' }} mr-1"></i> Terbitkan Buku Besar Bulanan (.xlsx)
                         </button>
-                        <button type="submit" name="format" value="pdf" class="tombol tombol--garis teks-bahaya w-100" style="border-color: #ef4444;" @disabled($jumlahSiapEkspor == 0)>
-                            <i class="bi bi-file-earmark-pdf me-1"></i> Terbitkan PDF BAP (.pdf)
+                        <button type="submit"
+                                name="format"
+                                value="pdf"
+                                class="tombol {{ $syaratKeuanganLengkap ? 'tombol--garis teks-bahaya' : 'tombol--pudar' }} w-full"
+                                style="{{ $syaratKeuanganLengkap ? 'border-color: #ef4444;' : '' }}"
+                                @disabled(! $syaratKeuanganLengkap)
+                                title="{{ $syaratKeuanganLengkap ? 'Terbitkan PDF BAP (.pdf)' : 'Terkunci: Pastikan ada tiket disetujui dan periode sudah Closing' }}">
+                            <i class="bi {{ $syaratKeuanganLengkap ? 'bi-file-earmark-pdf' : 'bi-lock' }} mr-1"></i> Terbitkan PDF BAP (.pdf)
                         </button>
                     </div>
                 </form>
@@ -129,8 +176,8 @@
         </div>
 
         {{-- Kolom Kanan: Cek Lampiran Realisasi Kapan Pun (Tanpa Harga) --}}
-        <div class="kartu" style="border-top: 4px solid #0284c7;">
-            <div class="kartu__kepala flex justify-between items-center flex-wrap gap-2" style="padding: 14px 18px;">
+        <div class="kartu">
+            <div class="kartu__kepala kartu__kepala--blue flex justify-between items-center flex-wrap gap-2" style="padding: 14px 18px;">
                 <div>
                     <h3 class="kartu__judul"><i class="bi bi-clipboard2-check text-sky-600"></i> Cek Lampiran Realisasi Kapan Pun (Tanpa Harga)</h3>
                     <p class="teks-pudar teks-sangat-kecil mb-0 mt-0.5">
@@ -138,7 +185,7 @@
                     </p>
                 </div>
                 <a href="{{ route('lampiran.cek', ['tim_id' => $timTerpilih?->id, 'bulan' => $bulan, 'tahun' => $tahun]) }}" class="tombol tombol--garis tombol--kecil">
-                    <i class="bi bi-eye me-1"></i> Lihat di Web
+                    <i class="bi bi-eye mr-1"></i> Lihat di Web
                 </a>
             </div>
             <div class="kartu__badan" style="padding: 16px 18px;">
@@ -147,19 +194,19 @@
                     <input type="hidden" name="bulan" value="{{ $bulan }}">
                     <input type="hidden" name="tahun" value="{{ $tahun }}">
                     <div style="flex: 1; min-width: 130px;">
-                        <label for="cek_tgl_mulai" class="teks-sangat-kecil teks-pudar d-block mb-1">Dari Tanggal</label>
+                        <label for="cek_tgl_mulai" class="teks-sangat-kecil teks-pudar block mb-1">Dari Tanggal</label>
                         <input type="date" id="cek_tgl_mulai" name="tanggal_mulai" value="{{ $tanggalMulai }}" class="masukan" style="padding: 7px 10px;">
                     </div>
                     <div style="flex: 1; min-width: 130px;">
-                        <label for="cek_tgl_selesai" class="teks-sangat-kecil teks-pudar d-block mb-1">Sampai Tanggal</label>
+                        <label for="cek_tgl_selesai" class="teks-sangat-kecil teks-pudar block mb-1">Sampai Tanggal</label>
                         <input type="date" id="cek_tgl_selesai" name="tanggal_selesai" value="{{ $tanggalSelesai }}" class="masukan" style="padding: 7px 10px;">
                     </div>
                     <div class="flex gap-2">
                         <button type="submit" name="format" value="excel" class="tombol tombol--utama tombol--kecil" style="background: #0284c7; border-color: #0284c7;">
-                            <i class="bi bi-file-earmark-excel me-1"></i> Excel
+                            <i class="bi bi-file-earmark-excel mr-1"></i> Excel
                         </button>
                         <button type="submit" name="format" value="pdf" class="tombol tombol--garis teks-bahaya tombol--kecil">
-                            <i class="bi bi-file-earmark-pdf me-1"></i> PDF
+                            <i class="bi bi-file-earmark-pdf mr-1"></i> PDF
                         </button>
                     </div>
                 </form>
@@ -169,13 +216,13 @@
 
     {{-- 4. Tabel Riwayat Arsip Dokumen Bulanan (Ramping & Tanpa Pengulangan Teks) --}}
     <div class="kartu">
-        <div class="kartu__kepala flex justify-between items-center flex-wrap gap-2">
+        <div class="kartu__kepala kartu__kepala--indigo flex justify-between items-center flex-wrap gap-2">
             <div>
-                <h3 class="kartu__judul"><i class="bi bi-clock-history teks-utama"></i> Riwayat Arsip Dokumen Diterbitkan (Audit Trail)</h3>
+                <h3 class="kartu__judul"><i class="bi bi-clock-history" style="color: #4f46e5;"></i> Riwayat Arsip Dokumen Diterbitkan (Audit Trail)</h3>
                 <p class="teks-pudar teks-kecil mb-0 mt-0.5">Arsip keuangan bulanan resmi. Tombol Ajukan aktif setelah unit berstatus Closing.</p>
             </div>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <form method="GET" action="{{ route('ekspor.index') }}" class="d-inline-flex align-items-center gap-1">
+            <div class="flex items-center gap-2 flex-wrap">
+                <form method="GET" action="{{ route('ekspor.index') }}" class="inline-flex items-center gap-1">
                     <input type="hidden" name="tim_id" value="{{ $timId }}">
                     <input type="hidden" name="bulan" value="{{ $bulan }}">
                     <input type="hidden" name="tahun" value="{{ $tahun }}">
@@ -233,7 +280,7 @@
                                 <small class="teks-pudar">{{ Carbon\Carbon::create($r->periode_tahun, $r->periode_bulan, 1)->translatedFormat('F Y') }} &middot; {{ number_format($r->jumlah_baris, 0, ',', '.') }} baris</small>
                             </td>
                             <td style="min-width: 210px; max-width: 280px;">
-                                <div class="d-flex align-items-center gap-2">
+                                <div class="flex items-center gap-2">
                                     <i class="bi {{ str_ends_with(strtolower($r->nama_berkas), '.pdf') ? 'bi-file-earmark-pdf teks-bahaya' : 'bi-file-earmark-excel teks-sukses' }}"></i>
                                     <span class="teks-kecil text-slate-800" style="word-break: break-word;">{{ $r->nama_berkas }}</span>
                                 </div>

@@ -62,5 +62,6 @@ class MenuComposer
             ->filter(fn (array $grup) => $grup['item']->isNotEmpty());
 
         $view->with('menu', $menu);
+        $view->with('totalAntreanNotif', array_sum($badges));
     }
 }

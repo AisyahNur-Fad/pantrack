@@ -668,11 +668,11 @@ input[type="file"].masukan::file-selector-button:hover {
 
 /* Clean Hero Welcome Card */
 .sapaan-modern {
-    background: #ffffff !important;
-    border: 1px solid rgba(226, 232, 240, 0.9) !important;
+    background: linear-gradient(135deg, #ecfdf5 0%, #f4faf6 55%, #ffffff 100%) !important;
+    border: 1px solid #d1fae5 !important;
     border-radius: 16px !important;
-    padding: 20px 24px !important;
-    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.03) !important;
+    padding: 18px 22px !important;
+    box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.08), 0 4px 10px -2px rgba(15, 23, 42, 0.04) !important;
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
@@ -706,8 +706,37 @@ input[type="file"].masukan::file-selector-button:hover {
     font-size: 13px !important;
     color: #475569 !important;
     line-height: 1.5 !important;
-    margin-bottom: 14px !important;
+    margin-bottom: 0 !important;
     max-width: 580px !important;
+}
+
+/* Pekerja Top Stack: Baris 1 (Ucapan + Stok BBM) & Baris 2 (3 Card Aksi Lebar Penuh) */
+.pekerja-atas-wadah {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+.pekerja-baris-atas {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 20px;
+    align-items: stretch;
+}
+@media (max-width: 1024px) {
+    .pekerja-baris-atas {
+        grid-template-columns: 1fr;
+    }
+}
+.antrean-grid--pekerja {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 16px !important;
+    align-items: stretch !important;
+}
+@media (max-width: 768px) {
+    .antrean-grid--pekerja {
+        grid-template-columns: 1fr !important;
+    }
 }
 .sapaan-modern__aksi {
     background: #059669 !important;
@@ -737,18 +766,19 @@ input[type="file"].masukan::file-selector-button:hover {
 }
 .kartu-antrean {
     background: #ffffff !important;
-    border: 1px solid rgba(226, 232, 240, 0.9) !important;
-    border-radius: 14px !important;
-    padding: 14px !important;
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.02) !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 16px !important;
+    padding: 16px 18px !important;
+    box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.08), 0 4px 10px -2px rgba(15, 23, 42, 0.04) !important;
     display: flex !important;
     flex-direction: column !important;
     justify-content: space-between !important;
+    min-width: 0 !important;
     transition: all 0.15s ease !important;
 }
 .kartu-antrean:hover {
     border-color: #cbd5e1 !important;
-    box-shadow: 0 4px 12px 0 rgba(0, 0, 0, 0.05) !important;
+    box-shadow: 0 14px 28px -6px rgba(15, 23, 42, 0.12), 0 6px 12px -2px rgba(15, 23, 42, 0.05) !important;
     transform: translateY(-2px) !important;
 }
 .kartu-antrean__ikon {
@@ -772,6 +802,61 @@ input[type="file"].masukan::file-selector-button:hover {
 .kartu-antrean--merah .kartu-antrean__ikon {
     background: #ffe4e6 !important;
     color: #be123c !important;
+}
+.kartu-antrean--berkepala {
+    padding: 0 !important;
+    overflow: hidden !important;
+}
+.kartu-antrean__kepala {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 16px;
+    border-bottom: 1px solid #e2e8f0;
+}
+.kartu-antrean--biru .kartu-antrean__kepala {
+    background: linear-gradient(135deg, #eff6ff 0%, #e0f2fe 100%);
+    border-bottom-color: #bfdbfe;
+}
+.kartu-antrean--merah .kartu-antrean__kepala {
+    background: linear-gradient(135deg, #fef2f2 0%, #ffe4e6 100%);
+    border-bottom-color: #fecdd3;
+}
+.kartu-antrean--hijau .kartu-antrean__kepala {
+    background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%);
+    border-bottom-color: #d1fae5;
+}
+.kartu-antrean--hijau .kartu-antrean__ikon {
+    color: #059669 !important;
+}
+.kartu-antrean--kuning .kartu-antrean__kepala {
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+    border-bottom-color: #fde68a;
+}
+.kartu-antrean--berkepala .kartu-antrean__ikon {
+    background: #ffffff !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.07);
+    margin-bottom: 0 !important;
+}
+.kartu-antrean--berkepala .kartu-antrean__label {
+    color: #0f172a !important;
+    font-weight: 700 !important;
+    margin: 0 !important;
+}
+.kartu-antrean__badan {
+    padding: 14px 16px;
+    background: #ffffff;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    flex: 1;
+}
+.kartu-antrean--berkepala .kartu-antrean__tautan {
+    border-top: none !important;
+    padding-top: 0 !important;
+    margin-top: 0 !important;
 }
 .kartu-antrean--hijau .kartu-antrean__ikon {
     background: #d1fae5 !important;
@@ -815,13 +900,14 @@ input[type="file"].masukan::file-selector-button:hover {
 }
 .kartu-kpi {
     background: #ffffff !important;
-    border: 1px solid rgba(226, 232, 240, 0.9) !important;
-    border-radius: 14px !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 16px !important;
     padding: 16px !important;
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.02) !important;
+    box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.08), 0 4px 10px -2px rgba(15, 23, 42, 0.04) !important;
     display: flex !important;
     flex-direction: column !important;
     justify-content: space-between !important;
+    min-width: 0 !important;
     transition: all 0.15s ease !important;
 }
 .kartu-kpi:hover {
@@ -879,10 +965,13 @@ input[type="file"].masukan::file-selector-button:hover {
     margin-bottom: 4px !important;
 }
 .kartu-kpi__nilai {
-    font-size: 20px !important;
+    font-size: 20px;
     font-weight: 800 !important;
     color: #0f172a !important;
     letter-spacing: -0.01em !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
 }
 
 /* Period Header Form & Controls */

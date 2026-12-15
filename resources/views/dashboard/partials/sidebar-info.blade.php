@@ -1,14 +1,17 @@
 {{-- Widget 1: Stok BBM per Tim --}}
-<div class="kartu-modern">
-    <div class="kartu-modern__kepala">
-        <h3 class="kartu-modern__judul">
-            <i class="bi bi-fuel-pump text-emerald-700"></i> Stok BBM per Tim
-        </h3>
+<div class="admin-panel-kartu" style="height: auto;">
+    <div class="admin-panel-kartu__kepala admin-panel-kartu__kepala--teal" style="min-height: 62px; padding: 12px 16px;">
+        <div class="admin-panel-kartu__judul-wrap">
+            <span class="admin-panel-kartu__ikon" style="width: 32px; height: 32px; font-size: 15px; background: #ffffff; color: #0d9488; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);">
+                <i class="bi bi-fuel-pump"></i>
+            </span>
+            <h3 class="admin-panel-kartu__judul" style="font-size: 14px;">Stok BBM per Tim</h3>
+        </div>
         @if (!$pengguna->adalahPekerjaLapangan() && !$pengguna->adalahAtasan())
-            <a href="{{ route('bbm.index') }}" class="text-xs font-bold text-emerald-700 hover:underline">Kelola →</a>
+            <a href="{{ route('bbm.index') }}" class="text-xs font-bold text-emerald-700 hover:underline whitespace-nowrap shrink-0">Kelola →</a>
         @endif
     </div>
-    <div class="kartu-modern__badan" style="padding: 14px;">
+    <div class="admin-panel-kartu__badan" style="padding: 14px;">
         @forelse ($ringkasan['ringkasanBbm'] as $b)
             @if ($loop->first) <div class="bbm-daftar"> @endif
             <div class="bbm-item">

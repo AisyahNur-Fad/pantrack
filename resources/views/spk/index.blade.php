@@ -46,7 +46,7 @@
                 @endfor
             </select>
 
-            <button type="submit" class="tombol tombol--garis"><i class="bi bi-funnel"></i> Terapkan</button>
+            <button type="submit" class="tombol tombol--utama"><i class="bi bi-funnel"></i> Terapkan</button>
             @if ($cari !== '' || $distrikId || $status)
                 <a href="{{ route('spk.index') }}" class="tombol tombol--garis"><i class="bi bi-x-lg"></i> Reset</a>
             @endif

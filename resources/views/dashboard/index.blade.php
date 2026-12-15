@@ -51,11 +51,12 @@
 @section('konten')
 @php
     $isAdminView = $pengguna->adalahAdmin();
+    $isFullWidthView = true;
 @endphp
-<div class="{{ $isAdminView ? 'dasbor-penuh' : 'dasbor-grid' }} animasi-masuk">
+<div class="{{ $isFullWidthView ? 'dasbor-penuh' : 'dasbor-grid' }} animasi-masuk">
 
     {{-- ==================== KOLOM KIRI (UTAMA) ==================== --}}
-    <div class="dasbor-utama" @if ($isAdminView) style="width: 100%;" @endif>
+    <div class="dasbor-utama" @if ($isFullWidthView) style="width: 100%;" @endif>
 
         {{-- Partial Dashboard Sesuai Peran Pengguna --}}
         @if ($pengguna->adalahPekerjaLapangan())
@@ -87,8 +88,8 @@
 
     </div>
 
-    {{-- ==================== KOLOM KANAN (SIDEBAR WIDGETS NON-ADMIN) ==================== --}}
-    @if (!$isAdminView)
+    {{-- ==================== KOLOM KANAN (SIDEBAR WIDGETS NON-ADMIN & NON-PEKERJA) ==================== --}}
+    @if (!$isFullWidthView)
         <div class="dasbor-samping">
             @include('dashboard.partials.sidebar-info')
         </div>
